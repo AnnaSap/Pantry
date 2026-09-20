@@ -1,10 +1,19 @@
 import postgres from 'postgres';
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createClient } from '@supabase/supabase-js';
 
 // POSTGRES_URL is the Supavisor transaction-mode pooler connection string
 // (port 6543) that the Vercel↔Supabase Marketplace integration injects.
 // Transaction mode doesn't support prepared statements, so they're off.
 const sql = postgres(process.env.POSTGRES_URL, { prepare: false });
+
+// Used only to ask Supabase "who does this access token belong to?" — the
+// public-facing project key is enough for that (it never authorizes access
+// to anyone else's data). The items/checks tables are only ever touched
+// through the `sql` connection above, never through this client.
+const supabaseKey = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
+const authClient = createClient(process.env.SUPABASE_URL, supabaseKey);
+
+const uid = () => Math.random().toString(36).slice(2, 9);
 
 // [name, min, unit, level]
 const DEFAULTS = [
@@ -39,20 +48,6 @@ const DEFAULTS = [
   ['סבון כלים', 2, '', 'weekly'],
 ];
 
-const uid = () => Math.random().toString(36).slice(2, 9);
-
-// Constant-time compare of the shared household key. Both sides are hashed
-// first so the comparison always runs on two equal-length buffers.
-function authorized(req) {
-  const expected = process.env.PANTRY_KEY;
-  if (!expected) return false;
-  const given = req.headers['x-pantry-key'];
-  if (typeof given !== 'string' || !given) return false;
-  const a = createHash('sha256').update(given).digest();
-  const b = createHash('sha256').update(expected).digest();
-  return timingSafeEqual(a, b);
-}
-
 async function seed() {
   await sql`delete from items`;
   await sql`delete from checks`;
@@ -77,15 +72,31 @@ async function touch(level) {
             on conflict (level) do update set checked_at = excluded.checked_at`;
 }
 
+// Verifies the bearer token with Supabase Auth. Any user that exists in the
+// Supabase project is a household member — sign-ups are disabled there, so
+// accounts only exist for people who were invited from the dashboard.
+async function authorize(req) {
+  const header = req.headers['authorization'] || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  if (!token) return { status: 401, message: 'not signed in' };
+
+  const { data, error } = await authClient.auth.getUser(token);
+  if (error || !data?.user) return { status: 401, message: 'session expired' };
+  return { ok: true };
+}
+
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store');
 
   if (!process.env.POSTGRES_URL) {
     return res.status(500).json({ error: 'POSTGRES_URL is not set' });
   }
-  if (!authorized(req)) {
-    return res.status(401).json({ error: 'bad key' });
+  if (!process.env.SUPABASE_URL || !supabaseKey) {
+    return res.status(500).json({ error: 'Supabase auth env vars are not set' });
   }
+
+  const auth = await authorize(req);
+  if (!auth.ok) return res.status(auth.status).json({ error: auth.message });
 
   try {
     if (req.method === 'GET') {

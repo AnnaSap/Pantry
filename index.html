@@ -148,7 +148,7 @@ const CACHE = 'pantry-cache-v2';
 let S = { items: [], checks: {} };
 let tab = 'daily', editing = false, ready = false, syncing = false, err = '';
 let session = null;
-let authStatus = 'signedOut'; // signedOut | linkSent | unauthorized | ok
+let authStatus = 'signedOut'; // signedOut | linkSent | ok
 let linkSending = false;
 
 const esc = s => String(s).replace(/[&<>"']/g, c =>
@@ -170,10 +170,6 @@ async function api(method, body) {
     session = null; authStatus = 'signedOut';
     const e = new Error('unauthorized'); e.code = 401; throw e;
   }
-  if (res.status === 403) {
-    authStatus = 'unauthorized';
-    const e = new Error('forbidden'); e.code = 403; throw e;
-  }
   if (!res.ok) throw new Error('http ' + res.status);
   return res.json();
 }
@@ -186,7 +182,7 @@ async function refresh() {
     cacheWrite(S);
     authStatus = 'ok'; err = '';
   } catch (e) {
-    if (e.code !== 401 && e.code !== 403) err = 'לא הצלחתי להתחבר לשרת';
+    if (e.code !== 401) err = 'לא הצלחתי להתחבר לשרת';
   }
   syncing = false; ready = true; render();
 }
@@ -202,7 +198,7 @@ async function mutate(action, payload, optimistic) {
     err = '';
   } catch (e) {
     S = JSON.parse(snapshot);
-    if (e.code !== 401 && e.code !== 403) err = 'השינוי לא נשמר — בדקי חיבור';
+    if (e.code !== 401) err = 'השינוי לא נשמר — בדקי חיבור';
   } finally {
     cacheWrite(S);
   }
@@ -261,10 +257,18 @@ async function sendLink() {
   linkSending = true; err = ''; render();
   const { error } = await sb.auth.signInWithOtp({
     email,
-    options: { emailRedirectTo: window.location.origin + window.location.pathname }
+    options: {
+      // Household accounts are created from the Supabase dashboard; signing in
+      // never creates one. (Sign-ups are also disabled project-wide — that
+      // setting, not this flag, is the actual gate.)
+      shouldCreateUser: false,
+      emailRedirectTo: window.location.origin + window.location.pathname
+    }
   });
   linkSending = false;
-  if (error) err = 'שליחת הקישור נכשלה — נסי שוב';
+  if (error && (error.code === 'otp_disabled' || error.code === 'signup_disabled')) {
+    err = 'האימייל הזה לא ברשימת בני הבית';
+  } else if (error) err = 'שליחת הקישור נכשלה — נסי שוב';
   else authStatus = 'linkSent';
   render();
 }
@@ -285,13 +289,6 @@ function gate() {
       <div class="sub">בדקי את תיבת הדואר שלך ולחצי על הקישור כדי להיכנס.</div>
       ${err ? `<div class="banner">${err}</div>` : ''}
       <button class="ghost" onclick="tryAnotherEmail()">שליחה לכתובת אחרת</button>
-    </div>`;
-  }
-  if (authStatus === 'unauthorized') {
-    return `<div class="zone">
-      <div class="status warn">אין גישה</div>
-      <div class="sub">החשבון הזה לא ברשימת בני הבית.</div>
-      <button class="ghost" onclick="signOut()">יציאה וכניסה עם חשבון אחר</button>
     </div>`;
   }
   return `<div class="zone">
@@ -396,7 +393,7 @@ function render() {
 
   if (!ready) { app.textContent = 'טוען…'; nav.innerHTML = ''; return; }
 
-  if (!session || authStatus === 'linkSent' || authStatus === 'unauthorized') {
+  if (!session || authStatus === 'linkSent') {
     app.innerHTML = gate(); nav.innerHTML = ''; return;
   }
 
