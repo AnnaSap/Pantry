@@ -4,7 +4,9 @@
 create table if not exists items (
   id          text primary key,
   name        text not null,
-  min_qty     integer not null default 1,
+  min_qty     integer not null default 1,  -- הסף: מתחתיו הפריט נכנס לרשימת הקניות
+  baseline_qty integer not null default 2, -- הבייסליין: כמה מחזיקים בבית בשגרה
+  qty         integer not null default 0,  -- כמה יש עכשיו
   unit        text not null default '',
   level       text not null check (level in ('daily','weekly')),
   category    text not null default '',
@@ -55,6 +57,23 @@ from (values
   ('נייר אפייה / אלומיניום', 'household', 'weekly'), ('סבון כלים', 'household', 'weekly')
 ) as v(name, category, level)
 where items.name = v.name and items.category = '';
+
+-- ── שדרוג: בייסליין, סף וכמות נוכחית ───────────────────────────────────────
+-- הסף הוא המינימום הקיים (min_qty). הבייסליין מתחיל מכפול הסף, והכמות
+-- הנוכחית מניחה מלאי מלא — חוץ מפריטים שכבר סומנו כחסרים, שמתחילים מתחת לסף.
+-- את כל המספרים אפשר לתקן אחר כך מתוך האפליקציה.
+
+alter table items add column if not exists baseline_qty integer;
+alter table items add column if not exists qty integer;
+
+update items set baseline_qty = min_qty * 2 where baseline_qty is null;
+update items set qty = case when missing then greatest(min_qty - 1, 0) else baseline_qty end
+where qty is null;
+
+alter table items alter column baseline_qty set default 2;
+alter table items alter column baseline_qty set not null;
+alter table items alter column qty set default 0;
+alter table items alter column qty set not null;
 
 -- ── ללא כפילויות ───────────────────────────────────────────────────────────
 
