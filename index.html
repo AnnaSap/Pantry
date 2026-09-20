@@ -128,6 +128,16 @@
     color:#0A1A10;font-family:inherit;font-weight:700;font-size:.95rem;cursor:pointer;
   }
   .editbar button:disabled{opacity:.6;cursor:default}
+  .login{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+  .login input{
+    font-family:inherit;font-size:1rem;padding:13px;border-radius:9px;
+    background:var(--shelf);border:1px solid var(--line);color:var(--paper);
+  }
+  .login button{
+    padding:14px;border-radius:9px;border:none;background:var(--sage);
+    color:#0A1A10;font-family:inherit;font-weight:700;font-size:1rem;cursor:pointer;
+  }
+  .login button:disabled{opacity:.6;cursor:default}
   .stepper{display:flex;align-items:center;gap:9px}
   .stepper button{
     width:29px;height:29px;border-radius:8px;background:var(--shelf);
@@ -188,8 +198,15 @@ let draft = '', addCat = {}, addMsg = '', focusAdd = false;
 let mailing = false, mailNote = null; // mailNote: { ok, text }
 let tab = 'daily', editing = false, ready = false, syncing = false, err = '';
 let session = null;
-let authStatus = 'signedOut'; // signedOut | linkSent | ok
-let linkSending = false;
+let gateMode = 'signin'; // signin | forgot | resetSent
+let authBusy = false, loginEmail = '';
+// A password-reset link lands here already signed in; the new-password form
+// has to come before the list. The hash is read now because supabase-js
+// consumes it while it starts up.
+let recovering = /[#&]type=recovery/.test(window.location.hash);
+if (/[#&]error_code=otp_expired/.test(window.location.hash)) {
+  err = 'הקישור כבר לא בתוקף — בקשי קישור חדש'; gateMode = 'forgot';
+}
 
 const esc = s => String(s).replace(/[&<>"']/g, c =>
   ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -207,7 +224,7 @@ async function api(method, body, path = '/api/state') {
     body: body ? JSON.stringify(body) : undefined,
   });
   if (res.status === 401) {
-    session = null; authStatus = 'signedOut';
+    session = null;
     const e = new Error('unauthorized'); e.code = 401; throw e;
   }
   if (!res.ok) {
@@ -224,7 +241,7 @@ async function refresh() {
   try {
     S = await api('GET');
     cacheWrite(S);
-    authStatus = 'ok'; err = '';
+    err = '';
   } catch (e) {
     if (e.code !== 401) err = 'לא הצלחתי להתחבר לשרת';
   }
@@ -340,55 +357,114 @@ function resetAll() {
   mutate('reset', {});
 }
 
-async function sendLink() {
-  const email = document.getElementById('email').value.trim();
-  if (!email) return;
-  linkSending = true; err = ''; render();
-  const { error } = await sb.auth.signInWithOtp({
-    email,
-    options: {
-      // Household accounts are created from the Supabase dashboard; signing in
-      // never creates one. (Sign-ups are also disabled project-wide — that
-      // setting, not this flag, is the actual gate.)
-      shouldCreateUser: false,
-      emailRedirectTo: window.location.origin + window.location.pathname
-    }
+const authFail = 'משהו השתבש — נסי שוב';
+
+async function signIn(ev) {
+  ev.preventDefault();
+  const password = document.getElementById('password').value;
+  if (!loginEmail.trim() || !password) return;
+  authBusy = true; err = ''; render();
+  const { error } = await sb.auth.signInWithPassword({ email: loginEmail.trim(), password });
+  authBusy = false;
+  // On success onAuthStateChange takes over and loads the list.
+  if (error) {
+    err = error.code === 'invalid_credentials' ? 'האימייל או הסיסמה שגויים' : authFail;
+    render();
+    document.getElementById('password').focus();
+  }
+}
+
+// Also how a household member who has never had a password gets one.
+async function sendReset(ev) {
+  ev.preventDefault();
+  if (!loginEmail.trim()) return;
+  authBusy = true; err = ''; render();
+  const { error } = await sb.auth.resetPasswordForEmail(loginEmail.trim(), {
+    redirectTo: window.location.origin + window.location.pathname
   });
-  linkSending = false;
-  if (error && (error.code === 'otp_disabled' || error.code === 'signup_disabled')) {
-    err = 'האימייל הזה לא ברשימת בני הבית';
-  } else if (error) err = 'שליחת הקישור נכשלה — נסי שוב';
-  else authStatus = 'linkSent';
+  authBusy = false;
+  if (error) err = error.code === 'over_email_send_rate_limit'
+    ? 'נשלחו יותר מדי מיילים — נסי שוב בעוד כמה דקות' : authFail;
+  else gateMode = 'resetSent';
   render();
 }
-function tryAnotherEmail() {
-  authStatus = 'signedOut'; err = ''; render();
+
+async function savePassword(ev) {
+  ev.preventDefault();
+  const password = document.getElementById('newPassword').value;
+  if (password !== document.getElementById('newPassword2').value) {
+    err = 'הסיסמאות לא זהות'; render(); return;
+  }
+  authBusy = true; err = ''; render();
+  const { error } = await sb.auth.updateUser({ password });
+  authBusy = false;
+  if (error) {
+    err = error.code === 'weak_password' ? 'הסיסמה חלשה מדי — בחרי סיסמה ארוכה יותר'
+        : error.code === 'same_password' ? 'זו הסיסמה הנוכחית — בחרי סיסמה אחרת'
+        : authFail;
+    render(); return;
+  }
+  recovering = false;
+  refresh();
+}
+
+function setGate(mode) {
+  gateMode = mode; err = ''; render();
 }
 async function signOut() {
   await sb.auth.signOut();
-  session = null; authStatus = 'signedOut'; editing = false; err = '';
+  session = null; editing = false; err = ''; gateMode = 'signin'; recovering = false;
   S = EMPTY();
   render();
 }
 
+const emailField = () => `<input id="email" type="email" placeholder="אימייל" autocomplete="username" required
+  value="${esc(loginEmail)}" oninput="loginEmail=this.value">`;
+
 function gate() {
-  if (authStatus === 'linkSent') {
+  const banner = err ? `<div class="banner" role="alert">${err}</div>` : '';
+
+  if (recovering) {
     return `<div class="zone">
-      <div class="status">נשלח קישור כניסה</div>
-      <div class="sub">בדקי את תיבת הדואר שלך ולחצי על הקישור כדי להיכנס.</div>
-      ${err ? `<div class="banner">${err}</div>` : ''}
-      <button class="ghost" onclick="tryAnotherEmail()">שליחה לכתובת אחרת</button>
+      <div class="status">בחירת סיסמה</div>
+      <div class="sub">בחרי סיסמה חדשה לחשבון שלך — לפחות 8 תווים.</div>
+      ${banner}
+      <form class="login" onsubmit="savePassword(event)">
+        <input id="newPassword" type="password" placeholder="סיסמה חדשה" autocomplete="new-password" minlength="8" required>
+        <input id="newPassword2" type="password" placeholder="שוב, לאימות" autocomplete="new-password" minlength="8" required>
+        <button ${authBusy ? 'disabled' : ''}>${authBusy ? 'שומר…' : 'שמירה וכניסה'}</button>
+      </form>
+    </div>`;
+  }
+  if (gateMode === 'resetSent') {
+    return `<div class="zone">
+      <div class="status">בדקי את המייל</div>
+      <div class="sub">אם הכתובת שייכת לאחד מבני הבית, נשלח אליה קישור לבחירת סיסמה.</div>
+      <button class="ghost" onclick="setGate('signin')">חזרה לכניסה</button>
+    </div>`;
+  }
+  if (gateMode === 'forgot') {
+    return `<div class="zone">
+      <div class="status">בחירת סיסמה חדשה</div>
+      <div class="sub">הזיני את האימייל שלך ונשלח אלייך קישור לבחירת סיסמה.</div>
+      ${banner}
+      <form class="login" onsubmit="sendReset(event)">
+        ${emailField()}
+        <button ${authBusy ? 'disabled' : ''}>${authBusy ? 'שולח…' : 'שליחת קישור'}</button>
+      </form>
+      <button class="ghost" onclick="setGate('signin')">חזרה לכניסה</button>
     </div>`;
   }
   return `<div class="zone">
     <div class="status">כניסה לבית</div>
-    <div class="sub">הרשימה משותפת לכל הבית. הזיני את האימייל שלך ותישלח אלייך קישור כניסה.</div>
-    ${err ? `<div class="banner">${err}</div>` : ''}
-    <div class="editbar">
-      <input id="email" type="email" placeholder="אימייל" autocomplete="email"
-             onkeydown="if(event.key==='Enter')sendLink()">
-      <button onclick="sendLink()" ${linkSending ? 'disabled' : ''}>${linkSending ? 'שולח…' : 'שליחה'}</button>
-    </div>
+    <div class="sub">הרשימה משותפת לכל הבית. היכנסי עם האימייל והסיסמה שלך.</div>
+    ${banner}
+    <form class="login" onsubmit="signIn(event)">
+      ${emailField()}
+      <input id="password" type="password" placeholder="סיסמה" autocomplete="current-password" required>
+      <button ${authBusy ? 'disabled' : ''}>${authBusy ? 'נכנס…' : 'כניסה'}</button>
+    </form>
+    <button class="ghost" onclick="setGate('forgot')">שכחתי סיסמה / עוד אין לי סיסמה</button>
   </div>`;
 }
 
@@ -528,7 +604,7 @@ function render() {
 
   if (!ready) { app.textContent = 'טוען…'; nav.innerHTML = ''; return; }
 
-  if (!session || authStatus === 'linkSent') {
+  if (!session || recovering) {
     app.innerHTML = gate(); nav.innerHTML = ''; return;
   }
 
@@ -563,19 +639,20 @@ if (cached && Array.isArray(cached.items) && Array.isArray(cached.categories)) S
 (async () => {
   const { data } = await sb.auth.getSession();
   session = data.session;
-  if (!session) { ready = true; render(); return; }
+  if (!session) { recovering = false; ready = true; render(); return; }
   await refresh();
 })();
 
 sb.auth.onAuthStateChange((event, s) => {
   session = s;
   if (event === 'SIGNED_IN') {
-    // Strip the magic-link token out of the visible URL.
+    // Strip the token a password-reset or invite link leaves in the visible URL.
     if (window.location.hash) history.replaceState(null, '', window.location.pathname);
     refresh();
   }
+  if (event === 'PASSWORD_RECOVERY') { recovering = true; render(); }
   if (event === 'SIGNED_OUT') {
-    authStatus = 'signedOut'; S = EMPTY(); render();
+    gateMode = 'signin'; recovering = false; S = EMPTY(); render();
   }
 });
 

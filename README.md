@@ -75,10 +75,12 @@ see "How access control works" below for why.
 **5. Turn on Supabase Auth**
 
 - Authentication → Providers → confirm **Email** is enabled (it is by
-  default). This is what sends the sign-in links.
+  default). People sign in with email and password; Supabase's emails are
+  only used for the choose-a-password link.
 - Authentication → URL Configuration → add your Vercel URL (e.g.
   `https://pantry-baseline.vercel.app`) to both **Site URL** and
-  **Redirect URLs**. Without this the sign-in link bounces to an error page.
+  **Redirect URLs**. Without this the choose-a-password link bounces to an
+  error page.
 - Settings → API → copy the **Project URL** and the public-facing key
   (labeled *Publishable key* or *anon key* depending on your dashboard) →
   paste both into the two constants at the top of `index.html`'s script →
@@ -93,8 +95,13 @@ household members.
 - Authentication → Sign In / Providers → turn **off** "Allow new users to
   sign up". With it on, anyone who finds the URL can create an account with
   their own email and read, edit or reset the list.
-- Authentication → Users → **Add user** → *Send invitation* (or *Create new
-  user*) for each household member's email.
+- Authentication → Users → **Add user** → *Create new user* for each
+  household member: their email, a password, and "Auto Confirm User" on.
+  Tell them the password, or skip that and let them choose their own with
+  "שכחתי סיסמה / עוד אין לי סיסמה" on the sign-in screen — it emails a link
+  that opens the app on a choose-a-password form. That same link is how
+  anyone who was added earlier, back when sign-in was by emailed link, gets
+  a password: their account exists but has none yet.
 - If the Users list already contains anyone who shouldn't be there, delete
   them.
 
@@ -143,9 +150,11 @@ curl -H "Authorization: Bearer $CRON_SECRET" \
 
 **8. Share**
 
-Send people the URL. Each person enters their own email, gets a one-time
-sign-in link, and stays signed in on that device until they sign out. An
-email that has no account gets "not a household member" instead of a link.
+Send people the URL. Each person signs in with their email and password and
+stays signed in on that device until they sign out. A forgotten password is
+replaced from the sign-in screen, by a link sent to that person's email; the
+screen says the same thing whether or not the address has an account, so it
+can't be used to find out who's in the household.
 
 ## Pinning the dependencies
 
@@ -161,7 +170,7 @@ and commit the updated `package.json` and `package-lock.json`.
 
 Two different parts of Supabase are in play here, and it matters which does what:
 
-**Supabase Auth** issues the magic link and the session token. The browser
+**Supabase Auth** checks the password and issues the session token. The browser
 talks to it directly through the `supabase-js` script tag in `index.html` —
 that's unavoidable, since only Supabase can issue a valid session for its
 own project. The two constants at the top of the script (the Project URL
@@ -176,16 +185,17 @@ The gate is server-side: every request to `/api/state` carries the visitor's
 session token, and the function asks Supabase whose token that is. Any valid
 session is let in — there is no second list of emails in the function. That
 makes the Supabase user list the household list, which is only true while
-sign-ups are disabled (step 6). `shouldCreateUser: false` in `index.html` is
-just for a nicer error message; it isn't a control, since anyone can call
-Supabase Auth directly with the public key.
+sign-ups are disabled (step 6). The app having no sign-up form isn't a
+control, since anyone can call Supabase Auth directly with the public key.
 
 Compared to the old shared key: one person can be removed by deleting their
 user in the Supabase dashboard, without touching anyone else's access and
 without a redeploy (their current access token keeps working until it expires,
-an hour by default). There's no
-secret to leak — signing in requires control of an actual inbox, not
-knowledge of a password. There's no audit trail beyond that, though — adding
+an hour by default). Each person has their own password rather than one
+shared secret, and a leaked one is replaced by its owner from the sign-in
+screen. Supabase's defaults allow 6-character passwords; Authentication →
+Sign In / Providers → Email lets you raise that (the app's own form asks for
+8). There's no audit trail beyond that, though — adding
 "checked by so-and-so" would mean storing the email against each check,
 which this version doesn't do.
 
