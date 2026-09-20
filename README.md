@@ -24,6 +24,28 @@ the state. To rename, reorder or add one, edit that array and redeploy. Each
 category belongs to one list, so changing an item's category in edit mode is
 also how you move it between the fridge and cupboard lists.
 
+### Baseline, threshold and what's on the shelf
+
+Every item carries three numbers:
+
+| | | |
+| --- | --- | --- |
+| **בייסליין** (baseline) | how much the house normally holds | set in edit mode |
+| **סף** (threshold) | the level it shouldn't drop under | set in edit mode |
+| quantity on hand | what's there right now | the − / + next to each item |
+
+During a check you count with the − / + buttons. The moment an item's quantity
+goes **under its threshold** it is added to the shopping list by itself (the
+number turns amber); bring it back up to the threshold and it comes off again.
+The shopping list shows how many to buy to get back to the baseline, and
+marking an item as bought restocks it to the baseline. Raising a threshold
+above what's on hand adds the item to the list too; the baseline can never be
+set lower than the threshold.
+
+Tapping an item's name still marks or unmarks it by hand, whatever the
+numbers say — for "we have enough, but buy more anyway". A hand mark holds
+until the item's quantity or threshold next changes.
+
 Every list (both checks and the shopping list) has a sort picker — list order,
 א–ב, or missing-first — applied inside each category and remembered per device.
 
@@ -62,11 +84,18 @@ empty; the first `GET /api/state` seeds them from the baseline list in
 `api/state.js`.
 
 **Upgrading an existing install:** run the same `schema.sql` again *before*
-deploying the new code. It adds the `category` column, files the original
-baseline items under their categories (frozen items move to the daily list),
-merges items that have the same name, and adds the no-duplicates index. Items
-you added yourself land under "ללא קטגוריה" until you pick a category for them
-in edit mode.
+deploying the new code — each version of the code expects the columns its
+`schema.sql` creates, and the app errors until they exist. The script only
+adds what's missing:
+
+- *Categories:* adds the `category` column, files the original baseline items
+  under their categories (frozen items move to the daily list), merges items
+  that have the same name, and adds the no-duplicates index. Items you added
+  yourself land under "ללא קטגוריה" until you pick a category in edit mode.
+- *Baseline and threshold:* the existing minimum becomes the threshold, the
+  baseline starts at twice that, and the quantity on hand starts at the
+  baseline — except items currently marked missing, which start one under
+  their threshold so they stay on the list. Correct the numbers in the app.
 
 Supabase's dashboard will likely flag these two tables with an "RLS disabled"
 warning in its Security Advisor. That's still expected and safe to ignore —
@@ -111,7 +140,7 @@ earlier setup, delete them — nothing reads them anymore.
 **7. Email**
 
 Every list in the app has a **שליחת הרשימה למייל** button that emails that
-list — grouped by category, with current shortages marked — whenever someone
+list — grouped by category, with quantities and current shortages — whenever someone
 asks for it. Nothing is sent daily. The one automatic email is the cupboard
 list, once a week on Tuesday, before Wednesday's shopping. Both go through
 `api/digest.js` to the same address, via [Resend](https://resend.com) (free

@@ -122,7 +122,7 @@
   .notice + .editbar{margin-top:8px}
   li.row.edit{flex-wrap:wrap;cursor:default;row-gap:9px}
   .rowtools{flex:1 0 100%;display:flex;align-items:center;justify-content:space-between;gap:10px}
-  .rowtools select{min-width:0;max-width:60%}
+  .rowtools select{min-width:0;max-width:100%}
   .editbar button{
     padding:0 16px;border-radius:9px;border:none;background:var(--sage);
     color:#0A1A10;font-family:inherit;font-weight:700;font-size:.95rem;cursor:pointer;
@@ -144,7 +144,10 @@
     border:1px solid var(--line);color:var(--paper);font-size:1rem;
     font-family:inherit;cursor:pointer;line-height:1;
   }
-  .stepper .val{font-size:.85rem;color:var(--muted);min-width:52px;text-align:center;white-space:nowrap}
+  .stepper .val{font-size:1rem;font-weight:600;min-width:26px;text-align:center;white-space:nowrap}
+  .stepper .val.low{color:var(--amber)}
+  .stepper .lbl{font-size:.78rem;color:var(--muted)}
+  .levels{font-size:.74rem;font-weight:400;color:var(--muted);margin-top:1px}
   .del{background:none;border:none;color:var(--muted);font-size:1.25rem;cursor:pointer;padding:0 4px;font-family:inherit}
 
   :focus-visible{outline:2px solid var(--amber);outline-offset:2px}
@@ -183,7 +186,7 @@ const SUPABASE_KEY = 'sb_publishable_S49KzhX1zcJIRC-vbUItqA_GXYDcPlP';
 const { createClient } = window.supabase;
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const CACHE = 'pantry-cache-v3';
+const CACHE = 'pantry-cache-v4';
 const SORT_KEY = 'pantry-sort-v1';
 
 const EMPTY = () => ({ items: [], checks: {}, categories: [] });
@@ -239,40 +242,53 @@ async function refresh() {
   if (!session) { ready = true; render(); return; }
   syncing = true; render();
   try {
-    S = await api('GET');
-    cacheWrite(S);
+    const fresh = await api('GET');
+    // Taps still in flight are newer than this; let them settle on top of it.
+    if (pending) confirmed = JSON.stringify(fresh); else S = fresh;
+    cacheWrite(fresh);
     err = '';
   } catch (e) {
     if (e.code !== 401) err = 'לא הצלחתי להתחבר לשרת';
   }
-  syncing = false; ready = true; render();
+  syncing = pending > 0; ready = true; render();
 }
 
 // Apply the change locally first so the tap feels instant, then send it.
-// If the request fails the local change is rolled back.
+// Counting with the stepper means several taps in flight at once, so a
+// response isn't shown while newer taps are still pending — it's only kept
+// as `confirmed`, the last state the server vouched for. When the last tap
+// settles the screen takes that state, which also undoes any tap that failed.
+// Overlapping requests aren't guaranteed to finish in the order they were
+// sent, so after such a burst the list is read once more to be sure.
+let pending = 0, confirmed = null, overlapped = false;
 async function mutate(action, payload, optimistic) {
-  const snapshot = JSON.stringify(S);
+  if (!pending) confirmed = JSON.stringify(S);
   if (optimistic) { optimistic(); render(); }
-  syncing = true;
+  pending++; syncing = true;
+  if (pending > 1) overlapped = true;
   try {
-    S = await api('POST', Object.assign({ action }, payload));
+    confirmed = JSON.stringify(await api('POST', Object.assign({ action }, payload)));
     err = '';
   } catch (e) {
-    S = JSON.parse(snapshot);
     if (e.code === 409 && e.data && e.data.existing) {
       // Someone else added it first; the server sends the list that has it.
-      if (e.data.state) S = e.data.state;
+      if (e.data.state) confirmed = JSON.stringify(e.data.state);
       addMsg = dupText(e.data.existing); draft = payload.name; focusAdd = true;
     } else if (e.code !== 401) err = 'השינוי לא נשמר — בדקי חיבור';
-  } finally {
-    cacheWrite(S);
   }
+  if (--pending) return;
+  S = JSON.parse(confirmed);
+  cacheWrite(S);
   syncing = false; render();
+  if (overlapped) { overlapped = false; refresh(); }
 }
 
 const byLevel   = l => S.items.filter(i => i.level === l);
 const missingAll = () => S.items.filter(i => i.missing);
-const minText   = i => 'מינ׳ ' + i.min + (i.unit ? ' ' + esc(i.unit) : '');
+const unitText  = i => (i.unit ? ' ' + esc(i.unit) : '');
+const levelText = i => 'סף ' + i.min + ' · בייסליין ' + i.baseline + unitText(i);
+// How many bring the item back up to its baseline (one, if it was marked by hand).
+const buyText   = i => 'לקנות ' + Math.max(1, i.baseline - i.qty) + unitText(i);
 
 function ago(iso) {
   if (!iso) return 'עוד לא נבדק';
@@ -286,14 +302,26 @@ function toggle(id) {
     if (it) { it.missing = !it.missing; S.checks[it.level] = new Date().toISOString(); }
   });
 }
+// Counting what's on the shelf. Going under the threshold puts the item on
+// the shopping list by itself; getting back to it takes the item off.
+function stock(id, d) {
+  mutate('qty', { id, d }, () => {
+    const it = S.items.find(i => i.id === id);
+    if (!it) return;
+    it.qty = Math.max(0, it.qty + d);
+    it.missing = it.qty < it.min;
+    S.checks[it.level] = new Date().toISOString();
+  });
+}
+const restock = it => { it.missing = false; it.qty = Math.max(it.qty, it.baseline); };
 function bought(id) {
   mutate('bought', { id }, () => {
     const it = S.items.find(i => i.id === id);
-    if (it) it.missing = false;
+    if (it) restock(it);
   });
 }
 function boughtAll() {
-  mutate('boughtAll', {}, () => S.items.forEach(i => { i.missing = false; }));
+  mutate('boughtAll', {}, () => S.items.filter(i => i.missing).forEach(restock));
 }
 const nameKey = s => String(s).replace(/\s+/g, ' ').trim().toLowerCase();
 const catName = id => (S.categories.find(c => c.id === id) || { name: 'ללא קטגוריה' }).name;
@@ -343,10 +371,16 @@ function setSort(mode) {
   try { localStorage.setItem(SORT_KEY, JSON.stringify(sortBy)); } catch (e) {}
   render();
 }
-function bump(id, d) {
-  mutate('bump', { id, d }, () => {
+function bump(id, field, d) {
+  mutate('bump', { id, field, d }, () => {
     const it = S.items.find(i => i.id === id);
-    if (it) it.min = Math.max(1, it.min + d);
+    if (!it) return;
+    if (field === 'baseline') it.baseline = Math.max(it.min, it.baseline + d);
+    else {
+      it.min = Math.max(1, it.min + d);
+      it.baseline = Math.max(it.baseline, it.min);
+      it.missing = it.qty < it.min;
+    }
   });
 }
 function drop(id) {
@@ -522,6 +556,16 @@ function catOptions(current, cats) {
     }).join('');
 }
 
+// `call` is the start of the handler; the step (-1 / 1) and ")" are appended.
+function stepper(label, value, call, what, low) {
+  return `<div class="stepper">
+    ${label ? `<span class="lbl">${label}</span>` : ''}
+    <button onclick="${call}-1)" aria-label="פחות ${what}">−</button>
+    <div class="val ${low ? 'low' : ''}">${value}</div>
+    <button onclick="${call}1)" aria-label="יותר ${what}">+</button>
+  </div>`;
+}
+
 function rows(list) {
   if (!list.length) return `<div class="cat-empty">אין כאן פריטים עדיין${editing ? '' : ' — אפשר להוסיף בעריכה'}</div>`;
   return '<ul>' + list.map(i => editing ? `
@@ -530,17 +574,16 @@ function rows(list) {
       <button class="del" onclick="drop('${i.id}')" aria-label="מחיקה">×</button>
       <div class="rowtools">
         <select onchange="setCategory('${i.id}',this.value)" aria-label="קטגוריה">${catOptions(i.category, S.categories)}</select>
-        <div class="stepper">
-          <button onclick="bump('${i.id}',-1)" aria-label="הפחתת מינימום">−</button>
-          <div class="val">${minText(i)}</div>
-          <button onclick="bump('${i.id}',1)" aria-label="הוספת מינימום">+</button>
-        </div>
+      </div>
+      <div class="rowtools">
+        ${stepper('סף', i.min, `bump('${i.id}','min',`, 'סף')}
+        ${stepper('בייסליין', i.baseline, `bump('${i.id}','baseline',`, 'בייסליין')}
       </div>
     </li>` : `
     <li class="row ${i.missing ? 'missing' : ''}" onclick="toggle('${i.id}')">
       <div class="dot"><span></span></div>
-      <div class="name">${esc(i.name)}</div>
-      <div class="min">${minText(i)}</div>
+      <div class="name">${esc(i.name)}<div class="levels">${levelText(i)}</div></div>
+      <div onclick="event.stopPropagation()">${stepper('', i.qty, `stock('${i.id}',`, 'כמות', i.qty < i.min)}</div>
     </li>`).join('') + '</ul>';
 }
 
@@ -576,7 +619,7 @@ function zone(level) {
 function cart() {
   const list = missingAll();
   if (!list.length) return `<div class="zone">
-    <div class="empty">כל מה שתסמני כחוסר יופיע כאן, ויחכה לקנייה של רביעי.</div>
+    <div class="empty">פריט שהכמות שלו יורדת מתחת לסף נכנס לכאן לבד, וגם כל מה שתסמני כחוסר — ומחכה לקנייה של רביעי.</div>
   </div>`;
   return `<div class="zone">
     ${sortPicker(['manual', 'alpha'])}
@@ -586,10 +629,10 @@ function cart() {
         <li class="row missing" onclick="bought('${i.id}')">
           <div class="dot"><span></span></div>
           <div class="name">${esc(i.name)}</div>
-          <div class="min">${minText(i)}</div>
+          <div class="min">${buyText(i)}</div>
         </li>`).join('')}</ul>`).join('')}
     </div>
-    <div class="cart-note">הקשה על פריט מסמנת אותו כנקנה — אצל כולם.</div>
+    <div class="cart-note">הקשה על פריט מסמנת אותו כנקנה ומחזירה את הכמות שלו לבייסליין — אצל כולם.</div>
     <button class="bigbtn" onclick="boughtAll()">סיימתי את הקנייה</button>`;
 }
 
@@ -614,7 +657,7 @@ function render() {
 
   app.innerHTML = header() + (tab === 'cart' ? cart() : zone(tab)) + mailBtn +
     (tab === 'cart' ? '' : `
-      <button class="ghost" onclick="toggleEditing()">${editing ? 'סיום עריכה' : 'עריכת הרשימה והמינימומים'}</button>
+      <button class="ghost" onclick="toggleEditing()">${editing ? 'סיום עריכה' : 'עריכת הרשימה, הספים והבייסליין'}</button>
       ${editing ? `<button class="ghost" onclick="resetAll()">איפוס לבייסליין המקורי</button>
                    <button class="ghost" onclick="signOut()">יציאה מהחשבון</button>` : ''}`);
 

@@ -9,7 +9,11 @@ import { sql, LEVELS, CATEGORIES, authConfigured, authorize } from '../lib/pantr
 const esc = s => String(s).replace(/[&<>"']/g, c =>
   ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 
-const minText = i => 'מינ׳ ' + i.min + (i.unit ? ' ' + i.unit : '');
+const unit = i => (i.unit ? ' ' + i.unit : '');
+// On a check list: what's there against the baseline, and the threshold.
+// On the shopping list: how many bring it back up to the baseline.
+const stockText = i => `יש ${i.qty} מתוך ${i.baseline}${unit(i)} · סף ${i.min}`;
+const buyText = i => `לקנות ${Math.max(1, i.baseline - i.qty)}${unit(i)}`;
 
 function grouped(level, items) {
   const cats = CATEGORIES.filter(c => level === 'cart' || c.level === level);
@@ -35,6 +39,7 @@ function compose(level, items, cartCount, appUrl) {
   // per-row "missing" marks and the summary lines that would only repeat it.
   const cartLine = cart ? '' : 'ברשימת הקניות כרגע: ' + count(cartCount, 'פריט אחד', 'פריטים');
   const mark = i => i.missing && !cart;
+  const detail = cart ? buyText : stockText;
 
   const subject = heading.replace(' — ', ' · ') + ' · ' + summary;
 
@@ -42,7 +47,7 @@ function compose(level, items, cartCount, appUrl) {
     heading, date, summary, '',
     ...groups.flatMap(g => [
       g.name,
-      ...g.items.map(i => `${mark(i) ? '✗' : '☐'} ${i.name} (${minText(i)})${mark(i) ? ' — חסר' : ''}`),
+      ...g.items.map(i => `${mark(i) ? '✗' : '☐'} ${i.name} (${detail(i)})${mark(i) ? ' — חסר' : ''}`),
       '',
     ]),
     ...(cartLine ? [cartLine] : []),
@@ -59,7 +64,7 @@ function compose(level, items, cartCount, appUrl) {
   <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse">
     ${g.items.map(i => `<tr>
       <td style="padding:6px 0;${mark(i) ? 'font-weight:bold;color:#A8740A' : ''}">${mark(i) ? '✗' : '☐'}&nbsp; ${esc(i.name)}${mark(i) ? ' — חסר' : ''}</td>
-      <td style="padding:6px 0;text-align:left;font-size:13px;color:#5F746D;white-space:nowrap">${esc(minText(i))}</td>
+      <td style="padding:6px 0;text-align:left;font-size:13px;color:#5F746D;white-space:nowrap">${esc(detail(i))}</td>
     </tr>`).join('')}
   </table>`).join('')}
   ${cartLine ? `<p style="margin-top:26px;font-size:14px;color:#5F746D">${esc(cartLine)}</p>` : ''}
@@ -107,7 +112,7 @@ export default async function handler(req, res) {
       if (!claimed.length) return res.status(200).json({ level, sent: false, reason: 'already sent today' });
     }
 
-    const items = await sql`select name, min_qty as min, unit, category, missing from items
+    const items = await sql`select name, min_qty as min, baseline_qty as baseline, qty, unit, category, missing from items
                             where ${level === 'cart' ? sql`missing` : sql`level = ${level}`}
                             order by sort_order, name`;
     const [{ count }] = await sql`select count(*)::int as count from items where missing`;
