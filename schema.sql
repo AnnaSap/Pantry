@@ -1,4 +1,5 @@
--- הרצה חד־פעמית ב־SQL Editor של Neon
+-- הרצה ב־SQL Editor של Supabase. בטוח להריץ שוב: הסקריפט יוצר את מה שחסר
+-- ומשדרג התקנה קיימת (מוסיף קטגוריות, מאחד פריטים כפולים).
 
 create table if not exists items (
   id          text primary key,
@@ -6,6 +7,7 @@ create table if not exists items (
   min_qty     integer not null default 1,
   unit        text not null default '',
   level       text not null check (level in ('daily','weekly')),
+  category    text not null default '',
   missing     boolean not null default false,
   sort_order  integer not null default 0,
   updated_at  timestamptz not null default now()
@@ -16,4 +18,53 @@ create table if not exists checks (
   checked_at  timestamptz not null
 );
 
+-- One row per digest email that went out, so a cron run that Vercel delivers
+-- twice doesn't send the same email twice.
+create table if not exists digest_log (
+  level    text not null,
+  sent_on  date not null,
+  primary key (level, sent_on)
+);
+
 create index if not exists items_level_idx on items (level, sort_order);
+
+-- ── שדרוג מהגרסה ללא קטגוריות ──────────────────────────────────────────────
+
+alter table items add column if not exists category text not null default '';
+
+-- רווחים מיותרים בשמות מנוקים קודם, כדי שההתאמה לפי שם וגם בדיקת הכפילויות יעבדו.
+update items set name = regexp_replace(btrim(name), '\s+', ' ', 'g')
+where name <> regexp_replace(btrim(name), '\s+', ' ', 'g');
+
+-- פריטי הבייסליין המקורי מקבלים קטגוריה לפי השם. הקפואים עוברים לרשימה
+-- היומית (מקרר ומקפיא). פריטים שהוספתם בעצמכם יופיעו תחת "ללא קטגוריה"
+-- עד שתבחרו להם קטגוריה במסך העריכה.
+update items set category = v.category, level = v.level
+from (values
+  ('חלב', 'dairy', 'daily'), ('ביצים', 'dairy', 'daily'), ('גבינה לבנה', 'dairy', 'daily'),
+  ('גבינה צהובה', 'dairy', 'daily'), ('יוגורט', 'dairy', 'daily'), ('חמאה', 'dairy', 'daily'),
+  ('עגבניות', 'produce', 'daily'), ('מלפפונים', 'produce', 'daily'), ('בצל', 'produce', 'daily'),
+  ('פירות', 'produce', 'daily'), ('לימון', 'produce', 'daily'),
+  ('לחם (מקפיא)', 'frozen', 'daily'), ('חלבון קפוא', 'frozen', 'daily'),
+  ('אורז', 'food', 'weekly'), ('פסטה', 'food', 'weekly'), ('קוסקוס / בורגול', 'food', 'weekly'),
+  ('קמח', 'food', 'weekly'), ('סוכר', 'food', 'weekly'), ('קטניות', 'food', 'weekly'),
+  ('שמן', 'food', 'weekly'), ('רסק עגבניות', 'food', 'weekly'),
+  ('שימורים (תירס/טונה)', 'food', 'weekly'), ('רטבים', 'food', 'weekly'),
+  ('תבלינים', 'food', 'weekly'), ('קפה / תה', 'food', 'weekly'),
+  ('שקיות אשפה', 'household', 'weekly'), ('נייר סופג', 'household', 'weekly'),
+  ('נייר אפייה / אלומיניום', 'household', 'weekly'), ('סבון כלים', 'household', 'weekly')
+) as v(name, category, level)
+where items.name = v.name and items.category = '';
+
+-- ── ללא כפילויות ───────────────────────────────────────────────────────────
+
+-- מכל שם כפול נשאר העותק הראשון; אם אחד העותקים סומן כחסר — הוא נשאר חסר.
+update items k set missing = true
+where not k.missing
+  and exists (select 1 from items d where lower(d.name) = lower(k.name) and d.missing);
+
+delete from items a using items b
+where lower(a.name) = lower(b.name)
+  and (a.sort_order, a.id) > (b.sort_order, b.id);
+
+create unique index if not exists items_name_unique on items (lower(name));

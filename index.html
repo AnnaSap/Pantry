@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>בייסליין מלאי</title>
-<meta name="description" content="בייסליין מלאי הבית — בדיקה יומית, בדיקה שבועית ורשימת קניות.">
+<meta name="description" content="בייסליין מלאי הבית — בדיקה יומית, בדיקה שבועית ורשימת קניות, לפי קטגוריות.">
 <meta name="theme-color" content="#12211F">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -47,6 +47,9 @@
     color:var(--rust);font-size:.85rem;
   }
   .syncing{font-size:.78rem;color:var(--muted);margin-top:6px}
+  .mailnote{font-size:.85rem;margin-top:8px;text-align:center;color:var(--sage)}
+  .mailnote.bad{color:var(--rust)}
+  .ghost:disabled{opacity:.6;cursor:default}
 
   .zone{margin-top:26px}
   .zone-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:2px}
@@ -72,6 +75,21 @@
   .row.missing .name{color:var(--amber);font-weight:600}
   .min{font-size:.78rem;color:var(--muted);white-space:nowrap}
 
+  .cat{
+    display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+    margin-top:20px;padding-bottom:5px;border-bottom:1px solid var(--line);
+    font-size:.8rem;font-weight:600;color:var(--sage);letter-spacing:.02em;
+  }
+  .cat .count{font-weight:400;color:var(--muted)}
+  .cat .count.warn{color:var(--amber)}
+  .cat-empty{padding:11px 2px;font-size:.85rem;color:var(--muted);border-bottom:1px solid var(--line)}
+
+  .sort{display:flex;align-items:center;gap:7px;margin-top:10px;font-size:.78rem;color:var(--muted)}
+  .sort select,.rowtools select{
+    font-family:inherit;font-size:.8rem;padding:5px 8px;border-radius:8px;
+    background:var(--shelf);border:1px solid var(--line);color:var(--paper);
+  }
+
   .empty{padding:34px 4px;color:var(--muted);font-size:.95rem;border-bottom:1px solid var(--line)}
 
   .cart-note{font-size:.86rem;color:var(--muted);margin:10px 2px 0}
@@ -92,7 +110,19 @@
     background:var(--shelf);border:1px solid var(--line);color:var(--paper);
   }
   .editbar input{flex:1;min-width:0}
-  .editbar select{width:96px}
+  .editbar.add{flex-wrap:wrap}
+  .editbar.add input{flex:1 0 100%}
+  .editbar.add select{flex:1;min-width:0}
+  .editbar.add button{padding:11px 20px}
+  .notice{
+    margin-top:14px;padding:10px 12px;border-radius:9px;
+    background:var(--shelf);border:1px solid var(--amber);
+    color:var(--amber);font-size:.85rem;
+  }
+  .notice + .editbar{margin-top:8px}
+  li.row.edit{flex-wrap:wrap;cursor:default;row-gap:9px}
+  .rowtools{flex:1 0 100%;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .rowtools select{min-width:0;max-width:60%}
   .editbar button{
     padding:0 16px;border-radius:9px;border:none;background:var(--sage);
     color:#0A1A10;font-family:inherit;font-weight:700;font-size:.95rem;cursor:pointer;
@@ -104,7 +134,7 @@
     border:1px solid var(--line);color:var(--paper);font-size:1rem;
     font-family:inherit;cursor:pointer;line-height:1;
   }
-  .stepper .val{font-size:.85rem;color:var(--muted);min-width:52px;text-align:center}
+  .stepper .val{font-size:.85rem;color:var(--muted);min-width:52px;text-align:center;white-space:nowrap}
   .del{background:none;border:none;color:var(--muted);font-size:1.25rem;cursor:pointer;padding:0 4px;font-family:inherit}
 
   :focus-visible{outline:2px solid var(--amber);outline-offset:2px}
@@ -143,9 +173,19 @@ const SUPABASE_KEY = 'YOUR-PUBLISHABLE-OR-ANON-KEY';
 const { createClient } = window.supabase;
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const CACHE = 'pantry-cache-v2';
+const CACHE = 'pantry-cache-v3';
+const SORT_KEY = 'pantry-sort-v1';
 
-let S = { items: [], checks: {} };
+const EMPTY = () => ({ items: [], checks: {}, categories: [] });
+const LEVEL_TITLE = { daily: 'מקרר ומקפיא', weekly: 'ארון' };
+const SORTS = { manual: 'סדר הרשימה', alpha: 'א–ב', missing: 'חוסרים קודם' };
+
+let S = EMPTY();
+let sortBy = { daily: 'manual', weekly: 'manual', cart: 'manual' };
+try { Object.assign(sortBy, JSON.parse(localStorage.getItem(SORT_KEY))); } catch (e) {}
+// The add form is rebuilt on every render, so what's typed into it lives here.
+let draft = '', addCat = {}, addMsg = '', focusAdd = false;
+let mailing = false, mailNote = null; // mailNote: { ok, text }
 let tab = 'daily', editing = false, ready = false, syncing = false, err = '';
 let session = null;
 let authStatus = 'signedOut'; // signedOut | linkSent | ok
@@ -157,8 +197,8 @@ const esc = s => String(s).replace(/[&<>"']/g, c =>
 const cacheRead  = () => { try { return JSON.parse(localStorage.getItem(CACHE)); } catch (e) { return null; } };
 const cacheWrite = v => { try { localStorage.setItem(CACHE, JSON.stringify(v)); } catch (e) {} };
 
-async function api(method, body) {
-  const res = await fetch('/api/state', {
+async function api(method, body, path = '/api/state') {
+  const res = await fetch(path, {
     method,
     headers: Object.assign(
       { 'content-type': 'application/json' },
@@ -170,7 +210,11 @@ async function api(method, body) {
     session = null; authStatus = 'signedOut';
     const e = new Error('unauthorized'); e.code = 401; throw e;
   }
-  if (!res.ok) throw new Error('http ' + res.status);
+  if (!res.ok) {
+    const e = new Error('http ' + res.status); e.code = res.status;
+    try { e.data = await res.json(); } catch (_) {}
+    throw e;
+  }
   return res.json();
 }
 
@@ -198,7 +242,11 @@ async function mutate(action, payload, optimistic) {
     err = '';
   } catch (e) {
     S = JSON.parse(snapshot);
-    if (e.code !== 401) err = 'השינוי לא נשמר — בדקי חיבור';
+    if (e.code === 409 && e.data && e.data.existing) {
+      // Someone else added it first; the server sends the list that has it.
+      if (e.data.state) S = e.data.state;
+      addMsg = dupText(e.data.existing); draft = payload.name; focusAdd = true;
+    } else if (e.code !== 401) err = 'השינוי לא נשמר — בדקי חיבור';
   } finally {
     cacheWrite(S);
   }
@@ -230,12 +278,53 @@ function bought(id) {
 function boughtAll() {
   mutate('boughtAll', {}, () => S.items.forEach(i => { i.missing = false; }));
 }
+const nameKey = s => String(s).replace(/\s+/g, ' ').trim().toLowerCase();
+const catName = id => (S.categories.find(c => c.id === id) || { name: 'ללא קטגוריה' }).name;
+const dupText = i => `"${i.name}" כבר נמצא ברשימה (${LEVEL_TITLE[i.level]} › ${catName(i.category)}) — אי אפשר להוסיף פריט פעמיים.`;
+
 function addItem() {
-  const el = document.getElementById('newName');
-  const name = el.value.trim();
+  const name = draft.replace(/\s+/g, ' ').trim();
   if (!name) return;
-  el.value = '';
-  mutate('add', { name, level: document.getElementById('newLevel').value });
+  focusAdd = true;
+  const dup = S.items.find(i => nameKey(i.name) === nameKey(name));
+  if (dup) { addMsg = dupText(dup); render(); return; }
+  draft = ''; addMsg = '';
+  mutate('add', { name, category: document.getElementById('newCat').value });
+}
+function typing(v) {
+  draft = v;
+  if (addMsg) { addMsg = ''; const n = document.getElementById('addMsg'); if (n) n.remove(); }
+}
+function setCategory(id, category) {
+  const cat = S.categories.find(c => c.id === category);
+  if (!cat) return;
+  mutate('setCategory', { id, category }, () => {
+    const it = S.items.find(i => i.id === id);
+    if (it) { it.category = cat.id; it.level = cat.level; }
+  });
+}
+// Emails the list on this tab to the household address set on the server.
+async function mailList() {
+  if (mailing) return;
+  mailing = true; mailNote = null; render();
+  try {
+    await api('POST', { level: tab }, '/api/digest');
+    mailNote = { ok: true, text: 'הרשימה נשלחה למייל' };
+  } catch (e) {
+    if (e.code !== 401) mailNote = { ok: false, text: e.code === 503
+      ? 'שליחת מייל עוד לא הוגדרה בשרת'
+      : 'שליחת המייל נכשלה — נסי שוב' };
+  }
+  mailing = false; render();
+}
+function goTab(k) {
+  tab = k; editing = false; draft = ''; addMsg = ''; mailNote = null;
+  render();
+}
+function setSort(mode) {
+  sortBy[tab] = mode;
+  try { localStorage.setItem(SORT_KEY, JSON.stringify(sortBy)); } catch (e) {}
+  render();
 }
 function bump(id, d) {
   mutate('bump', { id, d }, () => {
@@ -278,7 +367,7 @@ function tryAnotherEmail() {
 async function signOut() {
   await sb.auth.signOut();
   session = null; authStatus = 'signedOut'; editing = false; err = '';
-  S = { items: [], checks: {} };
+  S = EMPTY();
   render();
 }
 
@@ -324,41 +413,85 @@ function header() {
   </header>`;
 }
 
+function sorted(list) {
+  const mode = sortBy[tab], out = list.slice();
+  if (mode === 'alpha') out.sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  if (mode === 'missing') out.sort((a, b) => b.missing - a.missing);
+  return out;
+}
+
+// Items under their category headings, in category order. Anything whose
+// category isn't one of `cats` (added before categories existed) goes last.
+function grouped(list, cats) {
+  const groups = cats.map(c => ({ name: c.name, items: sorted(list.filter(i => i.category === c.id)) }));
+  const rest = list.filter(i => !cats.some(c => c.id === i.category));
+  if (rest.length) groups.push({ name: 'ללא קטגוריה', items: sorted(rest) });
+  return groups;
+}
+
+function sortPicker(modes) {
+  return `<label class="sort">מיון
+    <select onchange="setSort(this.value)">${modes.map(m =>
+      `<option value="${m}" ${sortBy[tab] === m ? 'selected' : ''}>${SORTS[m]}</option>`).join('')}
+    </select></label>`;
+}
+
+function catOptions(current, cats) {
+  const known = S.categories.some(c => c.id === current);
+  return (known ? '' : '<option value="" selected disabled>ללא קטגוריה</option>') +
+    Object.keys(LEVEL_TITLE).map(l => {
+      const opts = cats.filter(c => c.level === l);
+      return opts.length ? `<optgroup label="${LEVEL_TITLE[l]}">${opts.map(c =>
+        `<option value="${c.id}" ${c.id === current ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>` : '';
+    }).join('');
+}
+
 function rows(list) {
-  if (!list.length) return '<div class="empty">אין פריטים כאן. הוסיפי אחד בעריכה.</div>';
-  return '<ul>' + list.map(i => `
-    <li class="row ${i.missing ? 'missing' : ''}" ${editing ? '' : `onclick="toggle('${i.id}')"`}>
-      ${editing ? '' : '<div class="dot"><span></span></div>'}
+  if (!list.length) return `<div class="cat-empty">אין כאן פריטים עדיין${editing ? '' : ' — אפשר להוסיף בעריכה'}</div>`;
+  return '<ul>' + list.map(i => editing ? `
+    <li class="row edit">
       <div class="name">${esc(i.name)}</div>
-      ${editing
-        ? `<div class="stepper">
-             <button onclick="bump('${i.id}',-1)" aria-label="הפחתת מינימום">−</button>
-             <div class="val">${minText(i)}</div>
-             <button onclick="bump('${i.id}',1)" aria-label="הוספת מינימום">+</button>
-           </div>
-           <button class="del" onclick="drop('${i.id}')" aria-label="מחיקה">×</button>`
-        : `<div class="min">${minText(i)}</div>`}
+      <button class="del" onclick="drop('${i.id}')" aria-label="מחיקה">×</button>
+      <div class="rowtools">
+        <select onchange="setCategory('${i.id}',this.value)" aria-label="קטגוריה">${catOptions(i.category, S.categories)}</select>
+        <div class="stepper">
+          <button onclick="bump('${i.id}',-1)" aria-label="הפחתת מינימום">−</button>
+          <div class="val">${minText(i)}</div>
+          <button onclick="bump('${i.id}',1)" aria-label="הוספת מינימום">+</button>
+        </div>
+      </div>
+    </li>` : `
+    <li class="row ${i.missing ? 'missing' : ''}" onclick="toggle('${i.id}')">
+      <div class="dot"><span></span></div>
+      <div class="name">${esc(i.name)}</div>
+      <div class="min">${minText(i)}</div>
     </li>`).join('') + '</ul>';
 }
 
 function zone(level) {
   const list = byLevel(level);
+  const cats = S.categories.filter(c => c.level === level);
   const n = list.filter(i => i.missing).length;
-  const title = level === 'daily' ? 'מקרר' : 'ארון, מקפיא ושימורים';
   const when  = level === 'daily' ? 'כל יום ב־23:00' : 'שלישי ב־21:00';
+  if (!cats.some(c => c.id === addCat[level])) addCat[level] = cats.length ? cats[0].id : '';
   return `<div class="zone">
     <div class="zone-head">
-      <div class="zone-name">${title}</div>
+      <div class="zone-name">${LEVEL_TITLE[level]}</div>
       <div class="zone-meta">${when}</div>
     </div>
     <div class="zone-meta">${ago(S.checks[level])} · ${n} חוסרים מתוך ${list.length}</div>
-    ${rows(list)}
-    ${editing ? `<div class="editbar">
-      <input id="newName" placeholder="פריט חדש" onkeydown="if(event.key==='Enter')addItem()">
-      <select id="newLevel">
-        <option value="daily" ${level === 'daily' ? 'selected' : ''}>מקרר</option>
-        <option value="weekly" ${level === 'weekly' ? 'selected' : ''}>ארון</option>
-      </select>
+    ${sortPicker(['manual', 'alpha', 'missing'])}
+    ${grouped(list, cats).map(g => {
+      const m = g.items.filter(i => i.missing).length;
+      return `<div class="cat"><span>${esc(g.name)}</span>
+        <span class="count ${m ? 'warn' : ''}">${m ? m + ' מתוך ' + g.items.length + ' חסרים' : g.items.length}</span></div>
+        ${rows(g.items)}`;
+    }).join('')}
+    ${editing ? `${addMsg ? `<div class="notice" id="addMsg" role="alert">${esc(addMsg)}</div>` : ''}
+    <div class="editbar add">
+      <input id="newName" placeholder="פריט חדש" value="${esc(draft)}" maxlength="60"
+             oninput="typing(this.value)" onkeydown="if(event.key==='Enter')addItem()">
+      <select id="newCat" onchange="addCat['${level}']=this.value" aria-label="קטגוריה">${catOptions(addCat[level], cats)}</select>
       <button onclick="addItem()">הוספה</button>
     </div>` : ''}
   </div>`;
@@ -369,22 +502,24 @@ function cart() {
   if (!list.length) return `<div class="zone">
     <div class="empty">כל מה שתסמני כחוסר יופיע כאן, ויחכה לקנייה של רביעי.</div>
   </div>`;
-  const group = l => {
-    const g = list.filter(i => i.level === l);
-    if (!g.length) return '';
-    return `<div class="zone">
-      <div class="zone-name">${l === 'daily' ? 'מקרר' : 'ארון, מקפיא ושימורים'}</div>
-      <ul>${g.map(i => `
+  return `<div class="zone">
+    ${sortPicker(['manual', 'alpha'])}
+    ${grouped(list, S.categories).filter(g => g.items.length).map(g => `
+      <div class="cat"><span>${esc(g.name)}</span><span class="count">${g.items.length}</span></div>
+      <ul>${g.items.map(i => `
         <li class="row missing" onclick="bought('${i.id}')">
           <div class="dot"><span></span></div>
           <div class="name">${esc(i.name)}</div>
           <div class="min">${minText(i)}</div>
-        </li>`).join('')}</ul>
-    </div>`;
-  };
-  return group('daily') + group('weekly') +
-    `<div class="cart-note">הקשה על פריט מסמנת אותו כנקנה — אצל כולם.</div>
-     <button class="bigbtn" onclick="boughtAll()">סיימתי את הקנייה</button>`;
+        </li>`).join('')}</ul>`).join('')}
+    </div>
+    <div class="cart-note">הקשה על פריט מסמנת אותו כנקנה — אצל כולם.</div>
+    <button class="bigbtn" onclick="boughtAll()">סיימתי את הקנייה</button>`;
+}
+
+function toggleEditing() {
+  editing = !editing; draft = ''; addMsg = ''; mailNote = null;
+  render();
 }
 
 function render() {
@@ -397,23 +532,33 @@ function render() {
     app.innerHTML = gate(); nav.innerHTML = ''; return;
   }
 
-  app.innerHTML = header() + (tab === 'cart' ? cart() : zone(tab)) +
+  const mailBtn = editing || (tab === 'cart' && !missingAll().length) ? '' : `
+      <button class="ghost" onclick="mailList()" ${mailing ? 'disabled' : ''}>${mailing ? 'שולח…' : 'שליחת הרשימה למייל'}</button>
+      ${mailNote ? `<div class="mailnote ${mailNote.ok ? '' : 'bad'}" role="status">${mailNote.text}</div>` : ''}`;
+
+  app.innerHTML = header() + (tab === 'cart' ? cart() : zone(tab)) + mailBtn +
     (tab === 'cart' ? '' : `
-      <button class="ghost" onclick="editing=!editing;render()">${editing ? 'סיום עריכה' : 'עריכת הרשימה והמינימומים'}</button>
+      <button class="ghost" onclick="toggleEditing()">${editing ? 'סיום עריכה' : 'עריכת הרשימה והמינימומים'}</button>
       ${editing ? `<button class="ghost" onclick="resetAll()">איפוס לבייסליין המקורי</button>
                    <button class="ghost" onclick="signOut()">יציאה מהחשבון</button>` : ''}`);
 
   const n = missingAll().length;
   nav.innerHTML = [
     ['daily','בדיקה יומית'], ['weekly','בדיקה שבועית'], ['cart','רשימת קניות']
-  ].map(([k, label]) => `<button class="${tab === k ? 'on' : ''}" onclick="tab='${k}';editing=false;render()">
+  ].map(([k, label]) => `<button class="${tab === k ? 'on' : ''}" onclick="goTab('${k}')">
       ${label}${k === 'cart' && n ? `<span class="badge">${n}</span>` : ''}
     </button>`).join('');
+
+  if (focusAdd) {
+    focusAdd = false;
+    const el = document.getElementById('newName');
+    if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+  }
 }
 
 // Paint the last known list instantly on a warm reload, then reconcile.
 const cached = cacheRead();
-if (cached && Array.isArray(cached.items)) S = cached;
+if (cached && Array.isArray(cached.items) && Array.isArray(cached.categories)) S = cached;
 
 (async () => {
   const { data } = await sb.auth.getSession();
@@ -430,7 +575,7 @@ sb.auth.onAuthStateChange((event, s) => {
     refresh();
   }
   if (event === 'SIGNED_OUT') {
-    authStatus = 'signedOut'; S = { items: [], checks: {} }; render();
+    authStatus = 'signedOut'; S = EMPTY(); render();
   }
 });
 
