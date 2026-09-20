@@ -4,10 +4,32 @@ Static `index.html` + one Vercel Function, backed by Supabase (Postgres + Auth).
 
 ```
 index.html      the app (no build step)
-api/state.js    the only endpoint: GET reads state, POST mutates it
-schema.sql      run once in Supabase's SQL Editor
+api/state.js    the app's endpoint: GET reads state, POST mutates it
+api/digest.js   emails a list: on demand from the app, weekly from Vercel Cron
+lib/pantry.js   shared by both: the database connection and the category list
+vercel.json     the weekly cron schedule
+schema.sql      run in Supabase's SQL Editor (safe to re-run; also upgrades)
 package.json    two dependencies
 ```
+
+## The lists
+
+| Tab | Checked | Categories |
+| --- | --- | --- |
+| מקרר ומקפיא | every day | ירקות ופירות · חלבי וביצים · בשרי / דגים · קפואים |
+| ארון | Tuesdays | אוכל · טואלטיקה · מוצרים לבית (נייר וחומרי ניקוי) |
+
+Categories are defined once, in `lib/pantry.js`; the browser receives them with
+the state. To rename, reorder or add one, edit that array and redeploy. Each
+category belongs to one list, so changing an item's category in edit mode is
+also how you move it between the fridge and cupboard lists.
+
+Every list (both checks and the shopping list) has a sort picker — list order,
+א–ב, or missing-first — applied inside each category and remembered per device.
+
+An item name can exist only once across both lists, ignoring case and extra
+spaces. Adding a name that's already there shows a message saying where it
+lives instead of adding it; a unique index in the database backs that up.
 
 ## Setup
 
@@ -38,6 +60,13 @@ sign-ins (see below).
 Supabase dashboard → SQL Editor → paste `schema.sql` → Run. The tables start
 empty; the first `GET /api/state` seeds them from the baseline list in
 `api/state.js`.
+
+**Upgrading an existing install:** run the same `schema.sql` again *before*
+deploying the new code. It adds the `category` column, files the original
+baseline items under their categories (frozen items move to the daily list),
+merges items that have the same name, and adds the no-duplicates index. Items
+you added yourself land under "ללא קטגוריה" until you pick a category for them
+in edit mode.
 
 Supabase's dashboard will likely flag these two tables with an "RLS disabled"
 warning in its Security Advisor. That's still expected and safe to ignore —
@@ -72,7 +101,47 @@ household members.
 If `PANTRY_KEY` or `PANTRY_ALLOWED_EMAILS` variables exist in Vercel from an
 earlier setup, delete them — nothing reads them anymore.
 
-**7. Share**
+**7. Email**
+
+Every list in the app has a **שליחת הרשימה למייל** button that emails that
+list — grouped by category, with current shortages marked — whenever someone
+asks for it. Nothing is sent daily. The one automatic email is the cupboard
+list, once a week on Tuesday, before Wednesday's shopping. Both go through
+`api/digest.js` to the same address, via [Resend](https://resend.com) (free
+tier is plenty). Until the variables below are set, the button just reports
+that email isn't configured.
+
+- Create a Resend account **with the email address that should receive the
+  lists**, then API Keys → create one. Until you verify a domain of your own
+  in Resend, it only delivers to the account's own address — which is exactly
+  this use case. To send to other household members too, verify a domain and
+  set `DIGEST_FROM`.
+- Vercel → Settings → Environment Variables:
+
+  | Variable | Value |
+  | --- | --- |
+  | `RESEND_API_KEY` | the key from Resend |
+  | `DIGEST_TO` | recipient address (comma-separated for several) |
+  | `CRON_SECRET` | any random string, 16+ characters — Vercel sends it with the weekly cron call and the function rejects cron calls without it. (The in-app button doesn't use it; it's authorized by the visitor's sign-in, like everything else.) |
+  | `DIGEST_FROM` | optional; defaults to `Pantry <onboarding@resend.dev>` |
+  | `APP_URL` | optional; the link in the email. Defaults to the production URL |
+
+- Redeploy. The schedule in `vercel.json` then shows up under Settings → Cron
+  Jobs. It's in **UTC**: `0 18 * * 2` is Tuesday 21:00 Israel time in summer,
+  20:00 in winter. On the Hobby plan Vercel fires anywhere within that hour.
+  To turn the weekly email off too, delete the entry from `vercel.json`.
+
+The quickest test is the button in the app. To trigger the cron path by hand:
+
+```bash
+curl -H "Authorization: Bearer $CRON_SECRET" \
+  "https://YOUR-APP.vercel.app/api/digest?level=weekly&force=1"
+```
+
+`level` is `daily`, `weekly` or `cart`; `force=1` skips the once-per-day guard (the
+`digest_log` table, which keeps a repeated cron delivery from emailing twice).
+
+**8. Share**
 
 Send people the URL. Each person enters their own email, gets a one-time
 sign-in link, and stays signed in on that device until they sign out. An
