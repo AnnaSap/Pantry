@@ -13,6 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@300;400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   :root{
     --pine:#12211F;
@@ -96,6 +97,7 @@
     padding:0 16px;border-radius:9px;border:none;background:var(--sage);
     color:#0A1A10;font-family:inherit;font-weight:700;font-size:.95rem;cursor:pointer;
   }
+  .editbar button:disabled{opacity:.6;cursor:default}
   .stepper{display:flex;align-items:center;gap:9px}
   .stepper button{
     width:29px;height:29px;border-radius:8px;background:var(--shelf);
@@ -132,13 +134,22 @@
 <nav id="nav"></nav>
 
 <script>
+// ── Fill these in from your Supabase project: Settings → API ──────────────
+// Both are meant to be public and safe to commit — this is not the secret key.
+const SUPABASE_URL = 'https://YOUR-PROJECT-REF.supabase.co';
+const SUPABASE_KEY = 'YOUR-PUBLISHABLE-OR-ANON-KEY';
+// ────────────────────────────────────────────────────────────────────────
+
+const { createClient } = window.supabase;
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+
 const CACHE = 'pantry-cache-v2';
-const AUTH  = 'pantry-key-v2';
 
 let S = { items: [], checks: {} };
 let tab = 'daily', editing = false, ready = false, syncing = false, err = '';
-let key = '';
-try { key = localStorage.getItem(AUTH) || ''; } catch (e) {}
+let session = null;
+let authStatus = 'signedOut'; // signedOut | linkSent | unauthorized | ok
+let linkSending = false;
 
 const esc = s => String(s).replace(/[&<>"']/g, c =>
   ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -149,27 +160,33 @@ const cacheWrite = v => { try { localStorage.setItem(CACHE, JSON.stringify(v)); 
 async function api(method, body) {
   const res = await fetch('/api/state', {
     method,
-    headers: { 'content-type': 'application/json', 'x-pantry-key': key },
+    headers: Object.assign(
+      { 'content-type': 'application/json' },
+      session ? { authorization: 'Bearer ' + session.access_token } : {}
+    ),
     body: body ? JSON.stringify(body) : undefined,
   });
   if (res.status === 401) {
-    key = '';
-    try { localStorage.removeItem(AUTH); } catch (e) {}
-    const e = new Error('unauthorized'); e.unauthorized = true; throw e;
+    session = null; authStatus = 'signedOut';
+    const e = new Error('unauthorized'); e.code = 401; throw e;
+  }
+  if (res.status === 403) {
+    authStatus = 'unauthorized';
+    const e = new Error('forbidden'); e.code = 403; throw e;
   }
   if (!res.ok) throw new Error('http ' + res.status);
   return res.json();
 }
 
 async function refresh() {
-  if (!key) { ready = true; render(); return; }
+  if (!session) { ready = true; render(); return; }
   syncing = true; render();
   try {
     S = await api('GET');
     cacheWrite(S);
-    err = '';
+    authStatus = 'ok'; err = '';
   } catch (e) {
-    err = e.unauthorized ? 'קוד שגוי' : 'לא הצלחתי להתחבר לשרת';
+    if (e.code !== 401 && e.code !== 403) err = 'לא הצלחתי להתחבר לשרת';
   }
   syncing = false; ready = true; render();
 }
@@ -182,11 +199,12 @@ async function mutate(action, payload, optimistic) {
   syncing = true;
   try {
     S = await api('POST', Object.assign({ action }, payload));
-    cacheWrite(S);
     err = '';
   } catch (e) {
     S = JSON.parse(snapshot);
-    err = e.unauthorized ? 'קוד שגוי' : 'השינוי לא נשמר — בדקי חיבור';
+    if (e.code !== 401 && e.code !== 403) err = 'השינוי לא נשמר — בדקי חיבור';
+  } finally {
+    cacheWrite(S);
   }
   syncing = false; render();
 }
@@ -236,29 +254,54 @@ function resetAll() {
   if (!confirm('לאפס לרשימת הבייסליין המקורית? זה ימחק את השינויים של כולם.')) return;
   mutate('reset', {});
 }
-function signOut() {
-  if (!confirm('למחוק את הקוד מהמכשיר הזה?')) return;
-  key = '';
-  try { localStorage.removeItem(AUTH); localStorage.removeItem(CACHE); } catch (e) {}
-  S = { items: [], checks: {} }; editing = false; err = ''; render();
+
+async function sendLink() {
+  const email = document.getElementById('email').value.trim();
+  if (!email) return;
+  linkSending = true; err = ''; render();
+  const { error } = await sb.auth.signInWithOtp({
+    email,
+    options: { emailRedirectTo: window.location.origin + window.location.pathname }
+  });
+  linkSending = false;
+  if (error) err = 'שליחת הקישור נכשלה — נסי שוב';
+  else authStatus = 'linkSent';
+  render();
 }
-function enter() {
-  const v = document.getElementById('pk').value.trim();
-  if (!v) return;
-  key = v;
-  try { localStorage.setItem(AUTH, v); } catch (e) {}
-  err = ''; refresh();
+function tryAnotherEmail() {
+  authStatus = 'signedOut'; err = ''; render();
+}
+async function signOut() {
+  await sb.auth.signOut();
+  session = null; authStatus = 'signedOut'; editing = false; err = '';
+  S = { items: [], checks: {} };
+  render();
 }
 
 function gate() {
+  if (authStatus === 'linkSent') {
+    return `<div class="zone">
+      <div class="status">נשלח קישור כניסה</div>
+      <div class="sub">בדקי את תיבת הדואר שלך ולחצי על הקישור כדי להיכנס.</div>
+      ${err ? `<div class="banner">${err}</div>` : ''}
+      <button class="ghost" onclick="tryAnotherEmail()">שליחה לכתובת אחרת</button>
+    </div>`;
+  }
+  if (authStatus === 'unauthorized') {
+    return `<div class="zone">
+      <div class="status warn">אין גישה</div>
+      <div class="sub">החשבון הזה לא ברשימת בני הבית.</div>
+      <button class="ghost" onclick="signOut()">יציאה וכניסה עם חשבון אחר</button>
+    </div>`;
+  }
   return `<div class="zone">
-    <div class="status">קוד הבית</div>
-    <div class="sub">הרשימה משותפת לכל הבית. הזיני את הקוד כדי להיכנס.</div>
+    <div class="status">כניסה לבית</div>
+    <div class="sub">הרשימה משותפת לכל הבית. הזיני את האימייל שלך ותישלח אלייך קישור כניסה.</div>
     ${err ? `<div class="banner">${err}</div>` : ''}
     <div class="editbar">
-      <input id="pk" type="password" placeholder="קוד" autocomplete="current-password"
-             onkeydown="if(event.key==='Enter')enter()">
-      <button onclick="enter()">כניסה</button>
+      <input id="email" type="email" placeholder="אימייל" autocomplete="email"
+             onkeydown="if(event.key==='Enter')sendLink()">
+      <button onclick="sendLink()" ${linkSending ? 'disabled' : ''}>${linkSending ? 'שולח…' : 'שליחה'}</button>
     </div>
   </div>`;
 }
@@ -353,13 +396,15 @@ function render() {
 
   if (!ready) { app.textContent = 'טוען…'; nav.innerHTML = ''; return; }
 
-  if (!key) { app.innerHTML = gate(); nav.innerHTML = ''; return; }
+  if (!session || authStatus === 'linkSent' || authStatus === 'unauthorized') {
+    app.innerHTML = gate(); nav.innerHTML = ''; return;
+  }
 
   app.innerHTML = header() + (tab === 'cart' ? cart() : zone(tab)) +
     (tab === 'cart' ? '' : `
       <button class="ghost" onclick="editing=!editing;render()">${editing ? 'סיום עריכה' : 'עריכת הרשימה והמינימומים'}</button>
       ${editing ? `<button class="ghost" onclick="resetAll()">איפוס לבייסליין המקורי</button>
-                   <button class="ghost" onclick="signOut()">מחיקת הקוד מהמכשיר</button>` : ''}`);
+                   <button class="ghost" onclick="signOut()">יציאה מהחשבון</button>` : ''}`);
 
   const n = missingAll().length;
   nav.innerHTML = [
@@ -369,14 +414,32 @@ function render() {
     </button>`).join('');
 }
 
-// Paint the last known list instantly, then reconcile with the server.
+// Paint the last known list instantly on a warm reload, then reconcile.
 const cached = cacheRead();
-if (cached && Array.isArray(cached.items)) { S = cached; ready = true; render(); }
-refresh();
+if (cached && Array.isArray(cached.items)) S = cached;
+
+(async () => {
+  const { data } = await sb.auth.getSession();
+  session = data.session;
+  if (!session) { ready = true; render(); return; }
+  await refresh();
+})();
+
+sb.auth.onAuthStateChange((event, s) => {
+  session = s;
+  if (event === 'SIGNED_IN') {
+    // Strip the magic-link token out of the visible URL.
+    if (window.location.hash) history.replaceState(null, '', window.location.pathname);
+    refresh();
+  }
+  if (event === 'SIGNED_OUT') {
+    authStatus = 'signedOut'; S = { items: [], checks: {} }; render();
+  }
+});
 
 // Someone else may have marked something since this tab was last open.
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && key) refresh();
+  if (!document.hidden && session) refresh();
 });
 </script>
 </body>
