@@ -55,19 +55,28 @@ see "How access control works" below for why.
   paste both into the two constants at the top of `index.html`'s script →
   commit and push. Both are meant to be public; committing them is fine.
 
-**6. Set the household allowlist**
+**6. Close sign-ups and add the household**
 
-Vercel → Settings → Environment Variables → add `PANTRY_ALLOWED_EMAILS`: a
-comma-separated list of the emails allowed to use the app, e.g.
-`anna@example.com,partner@example.com`. If a `PANTRY_KEY` variable exists
-from an earlier setup, delete it — nothing reads it anymore.
+This step is the access control — don't skip it. The function lets in anyone
+who has an account in the Supabase project, so accounts must only exist for
+household members.
 
-Redeploy after this (env vars are baked in at deploy time).
+- Authentication → Sign In / Providers → turn **off** "Allow new users to
+  sign up". With it on, anyone who finds the URL can create an account with
+  their own email and read, edit or reset the list.
+- Authentication → Users → **Add user** → *Send invitation* (or *Create new
+  user*) for each household member's email.
+- If the Users list already contains anyone who shouldn't be there, delete
+  them.
+
+If `PANTRY_KEY` or `PANTRY_ALLOWED_EMAILS` variables exist in Vercel from an
+earlier setup, delete them — nothing reads them anymore.
 
 **7. Share**
 
 Send people the URL. Each person enters their own email, gets a one-time
-sign-in link, and stays signed in on that device until they sign out.
+sign-in link, and stays signed in on that device until they sign out. An
+email that has no account gets "not a household member" instead of a link.
 
 ## Pinning the dependencies
 
@@ -94,14 +103,18 @@ protects) is never used. `api/state.js` still reaches Postgres directly with
 the database password, exactly as in the key-based version — which is why
 the RLS warning from step 4 is still fine to leave alone.
 
-The real gate is server-side: every request to `/api/state` carries the
-visitor's session token, and the function asks Supabase whose token that is,
-then checks the resulting email against `PANTRY_ALLOWED_EMAILS`. A valid,
-freshly-signed-in session for an email that isn't on the list still gets a
-403.
+The gate is server-side: every request to `/api/state` carries the visitor's
+session token, and the function asks Supabase whose token that is. Any valid
+session is let in — there is no second list of emails in the function. That
+makes the Supabase user list the household list, which is only true while
+sign-ups are disabled (step 6). `shouldCreateUser: false` in `index.html` is
+just for a nicer error message; it isn't a control, since anyone can call
+Supabase Auth directly with the public key.
 
-Compared to the old shared key: one person can be removed by editing the
-allowlist and redeploying, without touching anyone else's access. There's no
+Compared to the old shared key: one person can be removed by deleting their
+user in the Supabase dashboard, without touching anyone else's access and
+without a redeploy (their current access token keeps working until it expires,
+an hour by default). There's no
 secret to leak — signing in requires control of an actual inbox, not
 knowledge of a password. There's no audit trail beyond that, though — adding
 "checked by so-and-so" would mean storing the email against each check,
