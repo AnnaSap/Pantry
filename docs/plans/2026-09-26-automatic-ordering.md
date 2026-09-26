@@ -4,6 +4,9 @@
 > 0001 baseline → 0002 concrete items → 0003 ordering, so the weight backfill also covers the
 > split produce names. `npm test` runs `node --test --test-concurrency=1` because the DB tests
 > share one throwaway schema.
+> Update (same day): Tiv Taam accepts anonymous carts, so the provider has a **guest mode** —
+> with no credentials it still builds and prices a cart at the branch serving the address
+> (verified end to end locally against the live site); the account-linked cart needs a login.
 
 ## Context
 

@@ -71,7 +71,10 @@ docs/plans/         implementation plans, committed (see Conventions)
   Other gaps: `needs_weight`, `out_of_stock`, `not_found`, `error`.
 - Delivery address: `DELIVERY_CITY`, `DELIVERY_STREET`, `DELIVERY_HOUSE` (+ optional
   `DELIVERY_APARTMENT/FLOOR/ENTRANCE/ZIP`). Each provider resolves its own branch and fee from it.
-- Providers are enabled by `PROVIDER_<ID>_USER` + `PROVIDER_<ID>_PASS`. `PROVIDER_<ID>_RUNNER=external`
+- Providers are enabled by `PROVIDER_<ID>_USER` + `PROVIDER_<ID>_PASS` (mode `account`), or, for a
+  provider with `guest: true` (Tiv Taam), with no credentials at all (mode `guest`: the cart is
+  created anonymously and priced for real, but it is not the household's cart on the site;
+  `PROVIDER_<ID>_GUEST=0` turns that off). `PROVIDER_<ID>_RUNNER=external`
   makes Vercel skip that provider's cart so `npm run order -- run <id>` builds it elsewhere
   (for sites that block foreign IPs).
 - Stale runs: heartbeat older than 3 min → `stale`; the app offers "המשך" which re-enters
@@ -80,12 +83,16 @@ docs/plans/         implementation plans, committed (see Conventions)
 ## Providers (facts verified 2026-09-26)
 
 - **Tiv Taam** (`tivtaam`): SelfPoint white-label platform, retailer 1062, JSON API under
-  `https://www.tivtaam.co.il/v2/`. Branch list, product search (`filters` param is JSON),
-  city/street lookup are public. Login is `POST /v2/retailers/1062/sessions {username,password,
-  recaptchaHash:''}` → `Authorization: Bearer <token>`. Weighable products are ordered in units;
-  the site prices them as price/kg × `product.weight` (avg kg per unit) × units. The cart and
-  area calls were read from the site's bundle and still need confirming with an account
-  (`npm run order -- login tivtaam`, then a real run); see the header of `lib/providers/tivtaam.js`.
+  `https://www.tivtaam.co.il/v2/`. Verified without an account: branch list, product search
+  (`filters` param is JSON; a product priced at one branch may be unpriced at another, so
+  search and cart use the branch serving the address), city/street lookup, the area lookup
+  (`GET …/branches/:bid/areas?deliveryTypeId=1&deliveryTypeId=5&address={…}` answers **303 with
+  JSON**: `branchId`, `branchName`, `deliveryAreaPrice`, `deliveryProductId`), and anonymous
+  carts (`POST …/branches/:bid/carts {lines}` → 201 `{cart}`, `PATCH …/carts/:id`; a weighable
+  line's `quantity` is **kg**; `unitPrice: null` means the branch doesn't sell it). Login is
+  `POST /v2/retailers/1062/sessions {username,password,recaptchaHash:''}` → `Authorization:
+  Bearer <token>`; login and set-area still need confirming with an account. Full call list in
+  the header of `lib/providers/tivtaam.js`.
 - **Rami Levy** (`ramilevy`): catalog `POST https://www.rami-levy.co.il/api/catalog {q,store,aggs:1}`
   is public; sign-in needs an SMS/email OTP (v2: the phone pushes the code via MacroDroid to a
   future `POST /api/otp` + `otp_codes` table). Cart API is `POST /api/v2/cart` with Bearer +

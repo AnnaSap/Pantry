@@ -213,7 +213,7 @@ order on the supermarket's site. Nothing is ordered by the app itself.
 
   | Variable | Value |
   | --- | --- |
-  | `PROVIDER_TIVTAAM_USER`, `PROVIDER_TIVTAAM_PASS` | the household's [Tiv Taam](https://www.tivtaam.co.il) account |
+  | `PROVIDER_TIVTAAM_USER`, `PROVIDER_TIVTAAM_PASS` | the household's [Tiv Taam](https://www.tivtaam.co.il) account. Without them Tiv Taam still runs **as a guest**: the cart is built anonymously and the prices, delivery fee and totals are real, but it isn't your cart on the site — to order, sign in there and add the products (set `PROVIDER_TIVTAAM_GUEST=0` to turn guest mode off) |
   | `PROVIDER_RAMILEVY_USER`, `PROVIDER_RAMILEVY_PASS` | Rami Levy — next version (its sign-in needs an SMS code); leave unset |
   | `PROVIDER_<ID>_RUNNER` | optional, `external`: Vercel skips this chain's cart and `npm run order -- run <id>` builds it from another machine (for sites that block foreign servers) |
 

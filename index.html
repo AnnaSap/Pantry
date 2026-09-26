@@ -818,12 +818,13 @@ function orders() {
   const problems = [];
   if (!O.address.ok) problems.push('כתובת המשלוח לא הוגדרה בשרת (DELIVERY_CITY, DELIVERY_STREET, DELIVERY_HOUSE)');
   if (!enabled.length) problems.push('אף סופר לא חובר עדיין (PROVIDER_TIVTAAM_USER / _PASS בשרת)');
+  else if (enabled.some(p => p.mode === 'guest')) problems.push('בלי חשבון בסופר העגלה נבנית כאורח: המחירים אמיתיים, אבל להזמנה עצמה צריך להתחבר באתר ולהוסיף את המוצרים');
   if (!O.mail) problems.push('שליחת מייל לא הוגדרה — הדוח יופיע רק כאן');
   const canStart = O.address.ok && enabled.length && list.length && !O.running;
   return `<div class="zone">
     <div class="zone-head">
       <div class="zone-name">בניית עגלות</div>
-      <div class="zone-meta">${enabled.map(p => esc(p.name)).join(' · ') || 'אין ספקים'}</div>
+      <div class="zone-meta">${enabled.map(p => esc(p.name) + (p.mode === 'guest' ? ' (בלי התחברות)' : '')).join(' · ') || 'אין ספקים'}</div>
     </div>
     ${problems.map(t => `<div class="notice">${esc(t)}</div>`).join('')}
     <div class="cart-note">${list.length
