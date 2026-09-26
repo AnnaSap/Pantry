@@ -101,7 +101,7 @@ docs/plans/         implementation plans, committed (see Conventions)
 - Providers are enabled by `PROVIDER_<ID>_USER` + `PROVIDER_<ID>_PASS` (mode `account`), or, for a
   provider with `guest: true` (all of them), with no credentials at all (mode `guest`: the cart is
   created anonymously / priced from the catalog, but it is not the household's cart on the site;
-  `PROVIDER_<ID>_GUEST=0` turns that off). `PROVIDER_<ID>_ENABLED=false` (`isDisabled`) switches a
+  `PROVIDER_<ID>_GUEST=0` turns that off; guest and USER/PASS apply to `RUNNER=vercel|external` only). `PROVIDER_<ID>_ENABLED=false` (`isDisabled`) switches a
   chain off whatever else is set — Yochananof is off this way since 2026-09-27 (pick-up only, too far). `PROVIDER_<ID>_RUNNER=external`
   makes Vercel skip that provider's cart so `npm run order -- run <id>` builds it elsewhere
   (for sites that block foreign IPs). `.env.example` lists every variable.
@@ -127,7 +127,9 @@ docs/plans/         implementation plans, committed (see Conventions)
   calls in the browser. The app sends the field empty and relays the site's answer; it never solves
   or spoofs a captcha (same stance as bot protection). Rami Levy is known to insist (422) → the
   token hand-over is the way in there.
-- **Browser runner** (`lib/ordering/browser.js`, `PROVIDER_<ID>_RUNNER=browser`): the chain is built from
+- **Browser runner** (`lib/ordering/browser.js`, `PROVIDER_<ID>_RUNNER=browser`, **the default** when RUNNER is
+  unset for any chain with a `browser` block — `RUNNER=vercel` puts one back on the server; Osher Ad has
+  none and always runs on Vercel, since 2026-09-27): the chain is built from
   the CLI through a visible Chrome (persistent profile `~/.pantry/browser`) the household signed
   in to by hand. `pageFetch(page)` is a `fetchFn` running `fetch()` in the chain's tab (default
   credentials — `include` breaks CORS on api.yochananof.co.il), `withFetch` (providers/index.js) binds it into every

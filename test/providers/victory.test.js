@@ -38,7 +38,7 @@ test('with an account Victory is its SelfPoint shop (retailer 1470), built off-V
   const env = { PROVIDER_VICTORY_USER: 'u', PROVIDER_VICTORY_PASS: 'p' };
   assert.equal(modeFor(victory, env), 'account');
   assert.equal(providerById('victory', env), shop);
-  assert.equal(providerById('victory', {}), files);
+  assert.equal(providerById('victory', { PROVIDER_VICTORY_RUNNER: 'vercel' }), files);
   assert.equal(shop.cartUrl(), 'https://www.victoryonline.co.il/cart');
   assert.equal(runnerFor(victory, { PROVIDER_VICTORY_RUNNER: 'browser' }), 'browser');
   assert.equal(modeFor(victory, { PROVIDER_VICTORY_RUNNER: 'browser' }), 'account');
