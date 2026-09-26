@@ -1,15 +1,22 @@
 # בייסליין מלאי — shared household pantry list
 
-Static `index.html` + one Vercel Function, backed by Supabase (Postgres + Auth).
+Static `index.html` + a few Vercel Functions, backed by Supabase (Postgres + Auth).
 
 ```
-index.html      the app (no build step)
-api/state.js    the app's endpoint: GET reads state, POST mutates it
-api/digest.js   emails a list: on demand from the app, weekly from Vercel Cron
-lib/pantry.js   shared by both: the database connection and the category list
-vercel.json     the weekly cron schedule
-schema.sql      run in Supabase's SQL Editor (safe to re-run; also upgrades)
-package.json    two dependencies
+index.html        the app (no build step)
+api/state.js      the app's endpoint: GET reads state, POST mutates it
+api/digest.js     emails a list: on demand from the app, weekly from Vercel Cron
+api/order.js      automatic ordering: starts a run, reports its progress and results
+api/products.js   the pin screen: search a supermarket's catalog, pin a product to an item
+lib/pantry.js     shared: the database connection, auth check and the category list
+lib/providers/    one file per supermarket chain (tivtaam, ramilevy) + the registry
+lib/ordering/     the run itself and the report email
+lib/weights.js    units → kg for produce, with default unit weights
+db/migrations/    the schema, one numbered SQL file per change; db/migrate.js applies them
+scripts/order.js  the ordering runner from the command line
+test/             `npm test`
+docs/plans/       implementation plans (committed with their features)
+vercel.json       the weekly cron schedule and the ordering function's time limit
 ```
 
 ## The lists
@@ -77,28 +84,38 @@ including `POSTGRES_URL` — that's the Supavisor transaction-mode pooler string
 `SUPABASE_URL` and `SUPABASE_ANON_KEY`, which the function uses to verify
 sign-ins (see below).
 
-**4. Create the tables**
+**4. Create the tables (migrations)**
 
-Supabase dashboard → SQL Editor → paste `schema.sql` → Run. The tables start
-empty; the first `GET /api/state` seeds them from the baseline list in
-`api/state.js`.
+The schema lives in `db/migrations/`, one numbered SQL file per change, applied
+in order and recorded in a `schema_migrations` table so each runs once:
 
-**Upgrading an existing install:** run the same `schema.sql` again *before*
-deploying the new code — each version of the code expects the columns its
-`schema.sql` creates, and the app errors until they exist. The script only
-adds what's missing:
+```bash
+npm install
+vercel env pull .env.local      # brings POSTGRES_URL (and the rest) from the Vercel project
+npm run migrate                 # applies whatever hasn't been applied yet
+```
 
-- *Categories:* adds the `category` column, files the original baseline items
-  under their categories (frozen items move to the daily list), merges items
-  that have the same name, and adds the no-duplicates index. Items you added
-  yourself land under "ללא קטגוריה" until you pick a category in edit mode.
-- *Baseline and threshold:* the existing minimum becomes the threshold, the
-  baseline starts at twice that, and the quantity on hand starts at the
-  baseline — except items currently marked missing, which start one under
-  their threshold so they stay on the list. Correct the numbers in the app.
+Run it again *before* deploying every new version — each version of the code
+expects the columns its migrations create. Without the Vercel CLI, paste the
+files into Supabase's SQL Editor instead, in order: every file is idempotent
+and ends by recording itself, so the runner and the editor can be mixed.
+The tables start empty; the first `GET /api/state` seeds them from the
+baseline list in `api/state.js`.
 
-Supabase's dashboard will likely flag these two tables with an "RLS disabled"
-warning in its Security Advisor. That's still expected and safe to ignore —
+What the migrations do to an existing install:
+
+- *0001 (baseline):* the schema as it was before migrations were tracked —
+  categories, baseline/threshold/quantity, the no-duplicates index. Already
+  applied installs are untouched.
+- *0002 (items are products):* baseline entries that named a category or a
+  pair ("פירות", "תבלינים", "קוסקוס / בורגול") become concrete products with
+  the same numbers, so each can be pinned to one supermarket product. Items
+  you added yourself are left alone; names that already exist are skipped.
+- *0003 (ordering):* the ordering tables, plus a per-item unit weight for
+  produce, filled in from a table of average weights.
+
+Supabase's dashboard will likely flag the tables with an "RLS disabled"
+warning in its Security Advisor. That's expected and safe to ignore —
 see "How access control works" below for why.
 
 **5. Turn on Supabase Auth**
@@ -177,7 +194,65 @@ curl -H "Authorization: Bearer $CRON_SECRET" \
 `level` is `daily`, `weekly` or `cart`; `force=1` skips the once-per-day guard (the
 `digest_log` table, which keeps a repeated cron delivery from emailing twice).
 
-**8. Share**
+**8. Automatic ordering (optional)**
+
+The **הזמנות** tab builds the shopping list as an online cart at every
+connected supermarket, records what each cart holds and costs, emails a
+comparison, and links to each cart so someone in the household approves the
+order on the supermarket's site. Nothing is ordered by the app itself.
+
+- *Delivery address* — every chain works out its branch and delivery fee from
+  it:
+
+  | Variable | Value |
+  | --- | --- |
+  | `DELIVERY_CITY`, `DELIVERY_STREET`, `DELIVERY_HOUSE` | required |
+  | `DELIVERY_APARTMENT`, `DELIVERY_FLOOR`, `DELIVERY_ENTRANCE`, `DELIVERY_ZIP` | optional |
+
+- *Chains* — a chain is on when its account is set:
+
+  | Variable | Value |
+  | --- | --- |
+  | `PROVIDER_TIVTAAM_USER`, `PROVIDER_TIVTAAM_PASS` | the household's [Tiv Taam](https://www.tivtaam.co.il) account |
+  | `PROVIDER_RAMILEVY_USER`, `PROVIDER_RAMILEVY_PASS` | Rami Levy — next version (its sign-in needs an SMS code); leave unset |
+  | `PROVIDER_<ID>_RUNNER` | optional, `external`: Vercel skips this chain's cart and `npm run order -- run <id>` builds it from another machine (for sites that block foreign servers) |
+
+  The report goes to `DIGEST_TO` through Resend, like the list emails.
+
+- *Pin the products first.* Supermarkets sell "חלב 3% 1 ליטר תנובה", not
+  "חלב", so each item is matched to one exact product per chain, once, on the
+  **בחירת מוצרים בסופרים** screen (search the chain's catalog, tap the
+  product). A run never guesses: an item without a pin is reported as a gap.
+  Products sold by weight need to know how much one pantry unit weighs — the
+  app asks when you pin one, prefilled from a table of average weights
+  (`lib/weights.js`) or the chain's own figure; edit mode has it too. The
+  pantry keeps counting units; the cart shows kilograms.
+
+- *A run* snapshots the shopping list, and per chain: signs in, replaces the
+  account's open cart with the list, reads back prices, delivery fee and
+  total, and stores every line (or why it's missing: no pin, no weight, out of
+  stock, product gone). One run at a time; the tab polls while it goes. On the
+  Hobby plan a function may run 5 minutes — a run cut off mid-way shows as
+  "נעצרה" with a **המשך** button, and continuing is safe because the cart is
+  rebuilt from scratch. Note that a run **replaces whatever was in the
+  household's cart on that site**.
+
+- *From the command line* (reads `.env.local`):
+
+  ```bash
+  npm run order -- providers            # what's configured
+  npm run order -- search tivtaam "חלב 3%"
+  npm run order -- delivery tivtaam     # which branch serves the address
+  npm run order -- login tivtaam        # try the account
+  npm run order -- start                # a full run from this machine
+  ```
+
+- *Adding a chain:* one file in `lib/providers/` exporting `{id, name, site,
+  cartUrl, resolveDelivery, search, login, setCart}` (the shape is documented
+  in `tivtaam.js`), one entry in `lib/providers/index.js`, fixtures and tests
+  in `test/`, and its env vars above.
+
+**9. Share**
 
 Send people the URL. Each person signs in with their email and password and
 stays signed in on that device until they sign out. A forgotten password is
@@ -190,10 +265,25 @@ can't be used to find out who's in the household.
 `package.json` lists versions that may be behind. Before the first deploy:
 
 ```bash
-npm install postgres@latest @supabase/supabase-js@latest
+npm install postgres@latest @supabase/supabase-js@latest @vercel/functions@latest
 ```
 
 and commit the updated `package.json` and `package-lock.json`.
+
+## Tests and plans
+
+`npm test` runs the suite (`node --test`). Tests that need a database run only
+when `TEST_POSTGRES_URL` points at a throwaway Postgres (each test drops and
+recreates its public schema) and are skipped otherwise:
+
+```bash
+docker run -d --rm --name pantry-test-pg -p 55432:5432 \
+  -e POSTGRES_PASSWORD=test -e POSTGRES_DB=pantry_test postgres:16-alpine
+TEST_POSTGRES_URL=postgres://postgres:test@localhost:55432/pantry_test npm test
+```
+
+Implementation plans live in `docs/plans/` and are committed with their
+features; `CLAUDE.md` holds the project facts and conventions.
 
 ## How access control works
 
