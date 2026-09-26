@@ -17,7 +17,7 @@ function fakeProvider(id, opts = {}) {
     id, name: 'פייק ' + id, site: 'https://' + id + '.test', cartUrl: () => 'https://' + id + '.test/cart',
     calls,
     async resolveDelivery(address) { calls.push(['delivery', address]); return { branchId: '1', branchName: 'סניף בדיקה', areaId: 'a', deliveryFee: 20 }; },
-    async search() { return []; },
+    async search(q) { calls.push(['search', q]); return (opts.catalog || {})[q] || []; },
     async login(creds, delivery) {
       calls.push(['login', creds, delivery]);
       if (opts.loginError) throw opts.loginError;
@@ -58,7 +58,8 @@ test('a run builds one priced cart per enabled provider, records gaps, and email
       { id: 'cuc', name: 'מלפפונים', baseline: 2, qty: 0, g: null },    // weight pin, no weight → gap
       { id: 'oos', name: 'לחם', baseline: 2, qty: 0 },                   // out of stock at the provider
       { id: 'gone', name: 'קפה', baseline: 2, qty: 0 },                  // pinned product vanished
-      { id: 'nopin', name: 'תה', baseline: 2, qty: 0 },                  // no pin
+      { id: 'nopin', name: 'תה', baseline: 2, qty: 0 },                  // no pin, nothing in the catalog
+      { id: 'auto', name: 'שמן זית', baseline: 2, qty: 0 },               // no pin → the cheapest fit is picked
       { id: 'full', name: 'סוכר', baseline: 2, qty: 2, missing: false }, // not on the list
     ]);
     await pin(sql, 'fake', 'milk', 'm1');
@@ -67,7 +68,8 @@ test('a run builds one priced cart per enabled provider, records gaps, and email
     await pin(sql, 'fake', 'oos', 'oos');
     await pin(sql, 'fake', 'gone', 'gone');
 
-    const fake = fakeProvider('fake');
+    const olive = (id, name, price) => ({ productId: id, name, price, inStock: true, soldBy: 'unit', meta: {} });
+    const fake = fakeProvider('fake', { catalog: { 'שמן זית': [olive('o1', 'שמן זית כתית 750', 39.9), olive('o2', 'שמן זית כתית 1 ליטר', 34.5), olive('o3', 'שמן קנולה', 9.9)] } });
     const reports = [];
     const r = createRunner({ sql, providers: { fake }, env, report: async d => { reports.push(d); return { ok: true }; }, log: { error() {} } });
 
@@ -81,11 +83,11 @@ test('a run builds one priced cart per enabled provider, records gaps, and email
     const d = await r.getRun(started.id);
     assert.equal(d.run.status, 'done');
     assert.equal(d.run.best_provider, 'fake');
-    assert.equal(d.run.item_count, 6);
+    assert.equal(d.run.item_count, 7);
     assert.equal(d.run.started_by, 'me@x.il');
     const p = d.providers[0];
-    assert.deepEqual([p.status, p.branch, p.matched_count, p.gap_count, p.cart_url], ['done', 'סניף בדיקה', 2, 4, 'https://fake.test/cart/c1']);
-    assert.deepEqual([p.subtotal, p.delivery_fee, p.total], [17.56, 25, 42.56]);
+    assert.deepEqual([p.status, p.branch, p.matched_count, p.gap_count, p.cart_url], ['done', 'סניף בדיקה', 3, 4, 'https://fake.test/cart/c1']);
+    assert.deepEqual([p.subtotal, p.delivery_fee, p.total], [31.56, 25, 56.56]);
 
     const by = Object.fromEntries(d.items.map(i => [i.item_id, i]));
     assert.deepEqual([by.milk.status, by.milk.qty, by.milk.unit_price, by.milk.line_total], ['matched', 2, 7, 14]);
@@ -93,11 +95,15 @@ test('a run builds one priced cart per enabled provider, records gaps, and email
     assert.equal(by.cuc.status, 'needs_weight');
     assert.equal(by.oos.status, 'out_of_stock');
     assert.equal(by.gone.status, 'not_found');
-    assert.equal(by.nopin.status, 'unpinned');
+    assert.deepEqual([by.nopin.status, by.nopin.note], ['not_found', 'לא נמצא מוצר מתאים בחיפוש']);
+    assert.deepEqual([by.auto.status, by.auto.product_name, by.auto.line_total, by.auto.note], ['matched', 'שמן זית כתית 1 ליטר', 14, 'נבחר אוטומטית: הזול מבין 2'], 'the cheapest of the two olive oils (priced by the fake cart at 7); canola does not fit the name');
     assert.equal(by.full, undefined);
+    const [autoPinRow] = await sql`select product_id, auto, query from provider_products where provider = 'fake' and item_id = 'auto'`;
+    assert.deepEqual(autoPinRow, { product_id: 'o2', auto: true, query: 'שמן זית' }, 'the automatic pick is saved as an auto pin');
 
     const sent = fake.calls.find(c => c[0] === 'setCart')[1];
-    assert.deepEqual(sent.map(l => [l.productId, l.qty, l.soldBy]), [['m1', 2, 'unit'], ['tom', 0.4, 'weight'], ['oos', 2, 'unit'], ['gone', 2, 'unit']]);
+    assert.deepEqual(sent.map(l => [l.productId, l.qty, l.soldBy]), [['m1', 2, 'unit'], ['tom', 0.4, 'weight'], ['oos', 2, 'unit'], ['gone', 2, 'unit'], ['o2', 2, 'unit']]);
+    assert.deepEqual(fake.calls.filter(c => c[0] === 'search').map(c => c[1]), ['תה', 'שמן זית'], 'only items without a hand pin are searched');
     assert.equal(fake.calls.find(c => c[0] === 'login')[1].user, 'u');
 
     assert.equal(reports.length, 1);
@@ -162,6 +168,20 @@ test('a run whose heartbeat stopped goes stale, can be continued, and can be can
 
     assert.deepEqual(await r.continueRun(id, { runner: 'vercel' }), { ok: true, finished: true });
     assert.equal((await r.getRun(id)).run.status, 'done');
+  } finally { await sql.end(); }
+});
+
+test('ORDER_AUTO_PICK=0 keeps runs to hand-pinned products', { skip }, async () => {
+  const sql = await freshDb();
+  try {
+    await seedItems(sql, [{ id: 'milk', name: 'חלב', baseline: 2, qty: 0 }]);
+    const fake = fakeProvider('fake', { catalog: { 'חלב': [{ productId: 'm', name: 'חלב', price: 5, inStock: true, soldBy: 'unit', meta: {} }] } });
+    const r = createRunner({ sql, providers: { fake }, env: { ...env, ORDER_AUTO_PICK: '0' }, report: async () => ({ ok: true }) });
+    const { id } = await r.startRun();
+    await r.continueRun(id);
+    const d = await r.getRun(id);
+    assert.equal(d.items[0].status, 'unpinned');
+    assert.equal(fake.calls.some(c => c[0] === 'search'), false);
   } finally { await sql.end(); }
 });
 

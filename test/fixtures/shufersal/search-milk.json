@@ -1,0 +1,201 @@
+{
+ "results": [
+  {
+   "code": "P_42411",
+   "name": "חלב 3% בבקבוק",
+   "price": {
+    "currencyIso": "ILS",
+    "value": 7.35,
+    "priceType": "BUY",
+    "formattedValue": "7.35 ₪",
+    "minQuantity": null,
+    "maxQuantity": null
+   },
+   "sellingMethod": {
+    "code": "BY_UNIT",
+    "type": "SellingMethodEnum"
+   },
+   "stock": {
+    "stockLevelStatus": {
+     "code": "inStock",
+     "type": "StockLevelStatus"
+    }
+   },
+   "secondLevelCategory": "מוצרים בפיקוח",
+   "unitDescription": "1 ליטר",
+   "pricePerUnit": {
+    "currencyIso": "ILS",
+    "value": 0.74,
+    "priceType": "BUY",
+    "formattedValue": "0.74 ₪",
+    "minQuantity": null,
+    "maxQuantity": null
+   },
+   "unitForComparison": "מ\"ל",
+   "weightIncrement": null,
+   "sku": "42411",
+   "ean": null,
+   "brandName": "יטבתה",
+   "purchasable": null
+  },
+  {
+   "code": "P_7290010945306",
+   "name": "חלב 3% בקרטון",
+   "price": {
+    "currencyIso": "ILS",
+    "value": 14.7,
+    "priceType": "BUY",
+    "formattedValue": "14.70 ₪",
+    "minQuantity": null,
+    "maxQuantity": null
+   },
+   "sellingMethod": {
+    "code": "BY_UNIT",
+    "type": "SellingMethodEnum"
+   },
+   "stock": {
+    "stockLevelStatus": {
+     "code": "inStock",
+     "type": "StockLevelStatus"
+    }
+   },
+   "secondLevelCategory": "מוצרים בפיקוח",
+   "unitDescription": "2 ליטר",
+   "pricePerUnit": {
+    "currencyIso": "ILS",
+    "value": 0.74,
+    "priceType": "BUY",
+    "formattedValue": "0.74 ₪",
+    "minQuantity": null,
+    "maxQuantity": null
+   },
+   "unitForComparison": "מ\"ל",
+   "weightIncrement": null,
+   "sku": "7290010945306",
+   "ean": null,
+   "brandName": "טרה",
+   "purchasable": null
+  },
+  {
+   "code": "P_7290102396955",
+   "name": "חלב 3% בקרטון",
+   "price": {
+    "currencyIso": "ILS",
+    "value": 14.7,
+    "priceType": "BUY",
+    "formattedValue": "14.70 ₪",
+    "minQuantity": null,
+    "maxQuantity": null
+   },
+   "sellingMethod": {
+    "code": "BY_UNIT",
+    "type": "SellingMethodEnum"
+   },
+   "stock": {
+    "stockLevelStatus": {
+     "code": "inStock",
+     "type": "StockLevelStatus"
+    }
+   },
+   "secondLevelCategory": "מוצרים בפיקוח",
+   "unitDescription": "2 ליטר",
+   "pricePerUnit": {
+    "currencyIso": "ILS",
+    "value": 0.74,
+    "priceType": "BUY",
+    "formattedValue": "0.74 ₪",
+    "minQuantity": null,
+    "maxQuantity": null
+   },
+   "unitForComparison": "מ\"ל",
+   "weightIncrement": null,
+   "sku": "7290102396955",
+   "ean": null,
+   "brandName": "טרה",
+   "purchasable": null
+  },
+  {
+   "code": "P_7290102398065",
+   "name": "חלב 3% בקרטון מהדרין",
+   "price": {
+    "currencyIso": "ILS",
+    "value": 14.7,
+    "priceType": "BUY",
+    "formattedValue": "14.70 ₪",
+    "minQuantity": null,
+    "maxQuantity": null
+   },
+   "sellingMethod": {
+    "code": "BY_UNIT",
+    "type": "SellingMethodEnum"
+   },
+   "stock": {
+    "stockLevelStatus": {
+     "code": "inStock",
+     "type": "StockLevelStatus"
+    }
+   },
+   "secondLevelCategory": "מוצרים בפיקוח",
+   "unitDescription": "2 ליטר",
+   "pricePerUnit": {
+    "currencyIso": "ILS",
+    "value": 0.74,
+    "priceType": "BUY",
+    "formattedValue": "0.74 ₪",
+    "minQuantity": null,
+    "maxQuantity": null
+   },
+   "unitForComparison": "מ\"ל",
+   "weightIncrement": null,
+   "sku": "7290102398065",
+   "ean": null,
+   "brandName": "טרה",
+   "purchasable": null
+  },
+  {
+   "code": "P_7290116936307",
+   "name": "חלב 3% שומן מהדרין",
+   "price": {
+    "currencyIso": "ILS",
+    "value": 14.7,
+    "priceType": "BUY",
+    "formattedValue": "14.70 ₪",
+    "minQuantity": null,
+    "maxQuantity": null
+   },
+   "sellingMethod": {
+    "code": "BY_UNIT",
+    "type": "SellingMethodEnum"
+   },
+   "stock": {
+    "stockLevelStatus": {
+     "code": "inStock",
+     "type": "StockLevelStatus"
+    }
+   },
+   "secondLevelCategory": "מוצרי חלב וביצים",
+   "unitDescription": "2 ליטר",
+   "pricePerUnit": {
+    "currencyIso": "ILS",
+    "value": 0.74,
+    "priceType": "BUY",
+    "formattedValue": "0.74 ₪",
+    "minQuantity": null,
+    "maxQuantity": null
+   },
+   "unitForComparison": "מ\"ל",
+   "weightIncrement": null,
+   "sku": "7290116936307",
+   "ean": null,
+   "brandName": "תנובה",
+   "purchasable": null
+  }
+ ],
+ "pagination": {
+  "pageSize": 5,
+  "currentPage": 0,
+  "sort": "relevance",
+  "numberOfPages": 177,
+  "totalNumberOfResults": 884
+ }
+}

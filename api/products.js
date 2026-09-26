@@ -2,12 +2,15 @@ import { sql, authConfigured, authorize, cleanName } from '../lib/pantry.js';
 import { providerById, providerSummary } from '../lib/providers/index.js';
 import { deliveryAddress } from '../lib/delivery.js';
 import { defaultUnitWeight } from '../lib/weights.js';
+import { autoPin } from '../lib/ordering/pick.js';
 
 // The pin screen: which product each pantry item is at each provider.
 //   GET  /api/products?pins=1                      every pin, keyed "provider:item_id"
 //   GET  /api/products?provider=tivtaam&q=חלב 3%   the provider's catalog (no account needed)
 //   POST {action:'pin', provider, item_id, product:{productId,name,price,soldBy,weightStepKg,meta}, query, grams}
 //   POST {action:'unpin', provider, item_id}
+//   POST {action:'suggest', provider}                pin the cheapest fit for every
+//                                                    shopping-list item without a hand pin
 
 // The branch that serves the household's address, looked up once per instance.
 const deliveries = new Map();
@@ -17,7 +20,7 @@ async function deliveryFor(p) {
 }
 
 async function pins() {
-  const rows = await sql`select provider, item_id, product_id, product_name, query, unit_price, sold_by, weight_step_kg, meta, pinned_at
+  const rows = await sql`select provider, item_id, product_id, product_name, query, unit_price, sold_by, weight_step_kg, meta, auto, pinned_at
                          from provider_products`;
   const out = {};
   for (const r of rows) out[`${r.provider}:${r.item_id}`] = { ...r, unit_price: r.unit_price == null ? null : Number(r.unit_price), weight_step_kg: r.weight_step_kg == null ? null : Number(r.weight_step_kg) };
@@ -51,6 +54,20 @@ export default async function handler(req, res) {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     const p = providerById(String(body.provider || ''));
     if (!p) return res.status(400).json({ error: 'unknown provider' });
+
+    if (body.action === 'suggest') {
+      const delivery = await deliveryFor(p);
+      const list = await sql`select i.id, i.name, i.category, i.unit_weight_g from items i
+                             left join provider_products pp on pp.item_id = i.id and pp.provider = ${p.id}
+                             where i.missing and (pp.item_id is null or pp.auto) order by i.sort_order`;
+      const picked = [], missed = [];
+      for (const it of list) {
+        try { (await autoPin(sql, p, it, delivery) ? picked : missed).push(it.name); }
+        catch (e) { console.error('suggest', p.id, it.name, e.message); missed.push(it.name); }
+      }
+      return res.status(200).json({ pins: await pins(), picked, missed });
+    }
+
     const [item] = await sql`select id, name, unit_weight_g from items where id = ${String(body.item_id || '')}`;
     if (!item) return res.status(404).json({ error: 'unknown item' });
 
@@ -58,14 +75,14 @@ export default async function handler(req, res) {
       const pr = body.product || {};
       if (!pr.productId || !pr.name) return res.status(400).json({ error: 'product needs productId and name' });
       const soldBy = pr.soldBy === 'weight' ? 'weight' : 'unit';
-      await sql`insert into provider_products (provider, item_id, product_id, product_name, query, unit_price, sold_by, weight_step_kg, meta, pinned_at)
+      await sql`insert into provider_products (provider, item_id, product_id, product_name, query, unit_price, sold_by, weight_step_kg, meta, auto, pinned_at)
                 values (${p.id}, ${item.id}, ${String(pr.productId)}, ${cleanName(pr.name).slice(0, 200) || String(pr.productId)},
                         ${cleanName(body.query || '')}, ${pr.price ?? null}, ${soldBy}, ${soldBy === 'weight' ? (Number(pr.weightStepKg) || 0.1) : null},
-                        ${JSON.stringify(pr.meta || {})}::jsonb, now())
+                        ${JSON.stringify(pr.meta || {})}::jsonb, false, now())
                 on conflict (provider, item_id) do update set
                   product_id = excluded.product_id, product_name = excluded.product_name, query = excluded.query,
                   unit_price = excluded.unit_price, sold_by = excluded.sold_by, weight_step_kg = excluded.weight_step_kg,
-                  meta = excluded.meta, pinned_at = now()`;
+                  meta = excluded.meta, auto = false, pinned_at = now()`;
       // A weight product needs to know how much one pantry unit weighs. The
       // caller may send grams; otherwise the table default, then the
       // provider's own average unit weight, fill it in.

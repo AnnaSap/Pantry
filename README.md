@@ -214,15 +214,27 @@ order on the supermarket's site. Nothing is ordered by the app itself.
   | Variable | Value |
   | --- | --- |
   | `PROVIDER_TIVTAAM_USER`, `PROVIDER_TIVTAAM_PASS` | the household's [Tiv Taam](https://www.tivtaam.co.il) account. Without them Tiv Taam still runs **as a guest**: the cart is built anonymously and the prices, delivery fee and totals are real, but it isn't your cart on the site — to order, sign in there and add the products (set `PROVIDER_TIVTAAM_GUEST=0` to turn guest mode off) |
-  | `PROVIDER_RAMILEVY_USER`, `PROVIDER_RAMILEVY_PASS` | Rami Levy — next version (its sign-in needs an SMS code); leave unset |
+  | `PROVIDER_RAMILEVY_USER`, `PROVIDER_RAMILEVY_PASS` | Rami Levy — next version (its sign-in needs an SMS code); leave unset. Without them the list is **priced from the catalog** at a store in your city: real prices, no delivery fee |
+  | `PROVIDER_SHUFERSAL_*`, `PROVIDER_YOCHANANOF_*`, `PROVIDER_HAZIHINAM_*` | Shufersal, Yochananof and Hatzi Hinam — account sign-in is the next version; each already works without one. Shufersal is priced from its catalog; Yochananof builds a guest cart at the branch in your city; Hatzi Hinam builds a guest cart and reports its delivery fee and minimum order |
+  | `PROVIDER_<ID>_GUEST=0` | turn a chain's no-account mode off |
   | `PROVIDER_<ID>_RUNNER` | optional, `external`: Vercel skips this chain's cart and `npm run order -- run <id>` builds it from another machine (for sites that block foreign servers) |
 
   The report goes to `DIGEST_TO` through Resend, like the list emails.
 
-- *Pin the products first.* Supermarkets sell "חלב 3% 1 ליטר תנובה", not
-  "חלב", so each item is matched to one exact product per chain, once, on the
-  **בחירת מוצרים בסופרים** screen (search the chain's catalog, tap the
-  product). A run never guesses: an item without a pin is reported as a gap.
+- *Which product?* Supermarkets sell "חלב 3% 1 ליטר תנובה", not "חלב". An
+  item you haven't matched by hand gets, at every chain, **the cheapest
+  product that fits its name**: every word of the item's name must appear in
+  the product's name as a whole word ("חלב 3%" → the cheapest product with
+  both "חלב" and "3%"), a product whose name *is* or *starts with* the item's
+  name beats one that merely contains it ("לחם 500גר" over "פרורי לחם"), the
+  chain's own department is used as a tie-breaker when it agrees with the
+  pantry category (fresh cucumbers over pickles for a produce item), and only
+  then price decides. So name items precisely — "חלב 3%" not "חלב" — or pin
+  the exact product once on the **בחירת מוצרים בסופרים** screen (search the
+  chain, tap the product; the same screen has a one-tap "cheapest for
+  everything" button). A hand pin always wins; an automatic one is refreshed
+  every run and marked "(אוטומטי)". `ORDER_AUTO_PICK=0` disables the
+  automatic choice.
   Products sold by weight need to know how much one pantry unit weighs — the
   app asks when you pin one, prefilled from a table of average weights
   (`lib/weights.js`) or the chain's own figure; edit mode has it too. The

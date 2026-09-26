@@ -234,6 +234,7 @@ let O = null;          // GET /api/order: runs, providers, address, mail
 let R = null;          // the open run: run, providers, items
 let P = null;          // GET /api/products?pins=1: pins keyed "provider:item_id"
 let pinEdit = null;    // the one open product search: { provider, itemId, q, results, busy, err }
+let suggesting = '', suggestNote = null;
 let orderBusy = false, orderNote = null, pollTimer = null, continued = '';
 // The report email links straight to a run.
 const orderLink = /^#orders\/([a-z0-9]+)/i.exec(window.location.hash);
@@ -547,6 +548,19 @@ async function pinProduct(idx) {
   } catch (e) { cur.busy = false; cur.err = 'השמירה נכשלה — נסי שוב'; }
   render();
 }
+// Pins the cheapest fitting product for every shopping-list item that has no
+// hand-picked product at this chain.
+async function suggestPins(provider) {
+  if (suggesting) return;
+  suggesting = provider; suggestNote = null; render();
+  try {
+    const d = await api('POST', { action: 'suggest', provider }, '/api/products');
+    P = Object.assign(P || {}, { pins: d.pins });
+    suggestNote = { ok: true, text: `נבחרו ${d.picked.length} מוצרים${d.missed.length ? ` · לא נמצא: ${d.missed.join(', ')}` : ''}` };
+    refresh();
+  } catch (e) { if (e.code !== 401) suggestNote = { ok: false, text: 'הבחירה האוטומטית נכשלה' }; }
+  suggesting = ''; render();
+}
 async function unpin(provider, itemId) {
   try {
     const d = await api('POST', { action: 'unpin', provider, item_id: itemId }, '/api/products');
@@ -828,7 +842,7 @@ function orders() {
     </div>
     ${problems.map(t => `<div class="notice">${esc(t)}</div>`).join('')}
     <div class="cart-note">${list.length
-      ? `${list.length} פריטים ברשימת הקניות${enabled.length ? (unpinned ? ` · ${unpinned} מהם עוד בלי מוצר בסופר` : ' · לכולם נבחר מוצר') : ''}`
+      ? `${list.length} פריטים ברשימת הקניות${enabled.length ? (unpinned ? ` · ל־${unpinned} עוד לא נבחר מוצר: הריצה תבחר את הזול ביותר שמתאים לשם` : ' · לכולם נבחר מוצר') : ''}`
       : 'רשימת הקניות ריקה — אין מה להזמין'}</div>
     <button class="bigbtn" onclick="startOrder()" ${canStart && !orderBusy ? '' : 'disabled'}>${orderBusy ? 'מתחיל…' : O.running ? 'הזמנה רצה עכשיו…' : 'לבנות עגלות בסופרים'}</button>
     ${orderNote ? `<div class="mailnote ${orderNote.ok ? '' : 'bad'}" role="status">${esc(orderNote.text)}</div>` : ''}
@@ -902,7 +916,9 @@ function pinsView() {
   const groups = [['ברשימת הקניות', missingAll()], ['שאר הפריטים', S.items.filter(i => !i.missing)]];
   return `<div class="zone">
     <div class="zone-head"><div class="zone-name">בחירת מוצרים בסופרים</div></div>
-    <div class="cart-note">לכל פריט בוחרים פעם אחת את המוצר המדויק בכל סופר. פריט בלי בחירה לא ייכנס לעגלה.</div>
+    <div class="cart-note">לכל פריט אפשר לבחור את המוצר המדויק בכל סופר. פריט בלי בחירה מקבל אוטומטית את המוצר הזול ביותר שמתאים לשם שלו (למשל "חלב 3%") — ובחירה ידנית תמיד גוברת.</div>
+    ${enabled.map(p => `<button class="ghost" onclick="suggestPins('${p.id}')" ${suggesting ? 'disabled' : ''}>${suggesting === p.id ? 'בוחר…' : 'בחירה אוטומטית של הזול ביותר ב' + esc(p.name)}</button>`).join('')}
+    ${suggestNote ? `<div class="mailnote ${suggestNote.ok ? '' : 'bad'}" role="status">${esc(suggestNote.text)}</div>` : ''}
     ${groups.map(([title, list]) => `
       <div class="cat"><span>${title}</span><span class="count">${list.length}</span></div>
       ${list.length ? '<ul>' + list.map(i => pinRow(i, enabled)).join('') + '</ul>' : '<div class="cat-empty">אין פריטים</div>'}`).join('')}
@@ -920,7 +936,7 @@ function pinRow(i, enabled) {
       const open = pinEdit && pinEdit.provider === p.id && pinEdit.itemId === i.id;
       return `<div class="rowtools pinline">
         <span class="lbl">${esc(p.name)}</span>
-        ${pin ? `<span class="pinned">${esc(pin.product_name)}${pin.unit_price != null ? ' · ' + money(pin.unit_price) + (pin.sold_by === 'weight' ? '/ק"ג' : '') : ''}</span>
+        ${pin ? `<span class="pinned">${esc(pin.product_name)}${pin.unit_price != null ? ' · ' + money(pin.unit_price) + (pin.sold_by === 'weight' ? '/ק"ג' : '') : ''}${pin.auto ? ' <span class="levels">(אוטומטי)</span>' : ''}</span>
                  <button class="del" onclick="unpin('${p.id}','${i.id}')" aria-label="ביטול הבחירה">×</button>`
               : `<button class="pick" onclick="editPin('${p.id}','${i.id}')">${open ? 'מחפש…' : 'בחירת מוצר'}</button>`}
       </div>

@@ -67,8 +67,12 @@ docs/plans/         implementation plans, committed (see Conventions)
   (`provider_products`) → read prices, delivery fee, totals → store per-item rows; when all
   providers are terminal the run is finalized and the report emailed once (`emailed_at` claim).
   No order is placed; the cart link is where the household approves it by hand.
-- Matching is **pin-first**: unpinned items are gaps (`unpinned`), never searched at run time.
-  Other gaps: `needs_weight`, `out_of_stock`, `not_found`, `error`.
+- Matching: a hand pin (`provider_products.auto = false`) always wins. Otherwise the run searches
+  the chain and takes the **cheapest fit** (`lib/match.js`: every word of the item's name as a
+  whole word; a name that is / starts with the query beats one that contains it; the chain's
+  department must agree with the pantry category when any candidate's does; then price), saves
+  it as an `auto` pin and refreshes it every run. `ORDER_AUTO_PICK=0` restores pin-only runs.
+  Gaps: `unpinned` (pin-only mode), `needs_weight`, `out_of_stock`, `not_found`, `error`.
 - Delivery address: `DELIVERY_CITY`, `DELIVERY_STREET`, `DELIVERY_HOUSE` (+ optional
   `DELIVERY_APARTMENT/FLOOR/ENTRANCE/ZIP`). Each provider resolves its own branch and fee from it.
 - Providers are enabled by `PROVIDER_<ID>_USER` + `PROVIDER_<ID>_PASS` (mode `account`), or, for a
@@ -97,6 +101,21 @@ docs/plans/         implementation plans, committed (see Conventions)
   is public; sign-in needs an SMS/email OTP (v2: the phone pushes the code via MacroDroid to a
   future `POST /api/otp` + `otp_codes` table). Cart API is `POST /api/v2/cart` with Bearer +
   `ecomtoken` headers. Cloudflare may block Vercel's IPs → run it as `external`.
+- **Shufersal** (`shufersal`): SAP Hybris. `GET https://www.shufersal.co.il/online/he/search/results?q=&limit=`
+  (Accept: application/json) is public: `code`, `price.value`, `sellingMethod.code`
+  (BY_UNIT / BY_PACKAGE / BY_WEIGHT, kg step = `weightIncrement`/1000), `stock.stockLevelStatus`,
+  `secondLevelCategory`, `sku`; a sku or barcode as `q` finds the exact product. No anonymous
+  cart (`cart/add` → 405) → catalog pricing only; delivery fee unknown.
+- **Yochananof** (`yochananof`): Magento 2 GraphQL at `https://api.yochananof.co.il/graphql`,
+  header `store: <code>` (each pick-up branch is a store view, e.g. `s79` תל אביב; `default`
+  holds nothing). `products(search:)` gives `sku`, `price_range`, `stock_status`, `by_kilo`,
+  `categories`. Guest cart: `createEmptyCart` + `addProductsToCart` (kg for `by_kilo`), priced
+  by the site. WAF blocks odd payloads. Delivery fee needs an address → unknown.
+- **Hatzi Hinam** (`hazihinam`): `https://shop.hazi-hinam.co.il/proxy/api/`. `general/init` gives an
+  anonymous bearer token that owns a guest cart. Every POST body is `{Object:{…}}` (+`Paging`).
+  `item/getItemsBySearch`, `item/addItemToCart {ItemId, Quantity (kg for Type 2), Type 1|2,
+  IsCalculateCart}`, `item/getItemsInCart`, `order/cartSummary` (delivery fee 35.9, minimum
+  order 499.9 seen on 2026-09-26).
 - Adding a chain: create `lib/providers/<id>.js` exporting `{id, name, site, cartUrl,
   resolveDelivery, search, login, setCart}` (shape in tivtaam.js), add it to the list in
   `lib/providers/index.js`, add fixtures + tests, document its env vars in README.

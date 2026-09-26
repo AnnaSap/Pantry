@@ -7,6 +7,11 @@
 > Update (same day): Tiv Taam accepts anonymous carts, so the provider has a **guest mode** —
 > with no credentials it still builds and prices a cart at the branch serving the address
 > (verified end to end locally against the live site); the account-linked cart needs a login.
+> Later the same day: (1) matching became **cheapest-fit** — an item without a hand pin gets the
+> cheapest product whose name fits (`lib/match.js`), saved as an `auto` pin (migration 0004);
+> (2) Rami Levy prices from its public catalog as a guest; (3) three more chains — Shufersal
+> (catalog), Yochananof (Magento guest cart), Hatzi Hinam (anonymous-token guest cart with the
+> site's delivery fee and minimum order). All five verified in one local run.
 
 ## Context
 
