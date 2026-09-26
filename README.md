@@ -225,7 +225,10 @@ comparison, and links to each cart so someone in the household approves the
 order on the supermarket's site. Nothing is ordered by the app itself.
 
 - *Delivery address* — every chain works out its branch and delivery fee from
-  it:
+  it (Yochananof has no home delivery, only pick-up, so for it the address picks
+  the pick-up branch and the fee is the pick-up fee; Osher Ad has no online
+  orders and no delivery at all, so it only picks the branch whose shelf prices
+  are compared, shown as "in store"):
 
   | Variable | Value |
   | --- | --- |
@@ -257,7 +260,7 @@ order on the supermarket's site. Nothing is ordered by the app itself.
   | [Yochananof](https://yochananof.co.il) | `YOCHANANOF` | site email + password, **or** `HOUSEHOLD_PHONE` + `OTP_SECRET` (the site's SMS sign-in); your cart is emptied and refilled. The site is pick-up only: the "delivery fee" is the pick-up fee at the branch in your city | anonymous cart at that branch, same fee |
   | [Hatzi Hinam](https://shop.hazi-hinam.co.il) | `HAZIHINAM` | site email/ID + password; your cart is emptied and refilled, fee and minimum order from the site | anonymous cart with the site's fee and minimum order |
   | [Keshet Teamim](https://www.keshet-teamim.co.il) | `KESHETTEAMIM` | site username + password (a SelfPoint shop like Tiv Taam). Its shop blocks servers, so set `RUNNER=external` and build it from home | the **official price-transparency files** (`url.publishedprices.co.il`): shelf prices at the nearest store, no fee, no cart |
-  | [Osher Ad](https://osherad.co.il) | `OSHERAD` | — (no online shop; `USER`/`PASS` are ignored) | the price-transparency files, as above |
+  | [Osher Ad](https://osherad.co.il) | `OSHERAD` | — (no online shop and no delivery: you shop at the branch; `USER`/`PASS` are ignored) | the price-transparency files, as above; the app and the email show it as in-store, with no fee |
 
   A chain whose sign-in cannot be finished by the server (the SMS code never
   arrived, the site insisted on its captcha, a hand-over token expired) still
