@@ -60,6 +60,11 @@ docs/plans/         implementation plans, committed (see Conventions)
   an edited one always). Threshold/baseline edits are absolute values, refused with a Hebrew
   message when the baseline would end up under the threshold, and never touch `qty`; the
   database enforces `min_qty >= 1`, `baseline_qty >= min_qty`, `qty >= 0`.
+- **After cooking** (`lib/consume.js`): the check lists' search box filters both lists client-side;
+  Enter sends the line to `POST /api/state {action:'consume', line}`, which parses
+  "2 עגבניות, בצל, ביצים 3" server-side (`parseLine`, `findItem`: exact → starts-with → every
+  word → contains, shortest name wins), takes the amounts off (never under zero) and answers
+  `{…state, consumed:{applied, unmatched}}`; undo is `{action:'adjust', items:[{id, amount}]}`.
 - Hebrew for everything the household sees (UI, emails, error notes stored in the DB); English
   for code, comments and commits.
 - SQL lives in `lib/` and `api/`, provider HTTP calls only in `lib/providers/<id>.js`.

@@ -176,3 +176,12 @@ writing `missing`).
   confirmation over-counts. Mitigation: the form is built from the state at open time and
   the server ignores rows whose item is no longer in the cart (qty ≥ min) unless the amount
   was edited by hand (flag `edited: true` per row).
+
+## Follow-up (same day): search and quick consume
+
+Implemented after the main change, on the same branch. The check lists get a search box that
+filters both lists as you type (each row keeps its stepper), and Enter on a line such as
+`2 עגבניות, בצל, ביצים 3` takes those amounts off in one transaction, never under zero, with an
+undo. Parsing and name matching are server-side (`lib/consume.js`, tested) so the client stays
+a filter; the server answers with the fresh state plus what it took off and what it didn't
+find. Meals (saved lines) and a consumption log were discussed and left for later.

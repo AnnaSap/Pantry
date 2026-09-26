@@ -1,6 +1,7 @@
 import { sql, uid, CATEGORIES, categoryById, cleanName, authConfigured, authorize } from '../lib/pantry.js';
 import { defaultUnitWeight } from '../lib/weights.js';
-import { readItems, count, purchase, purchaseMany, setThreshold, setBaseline, InventoryError } from '../lib/inventory.js';
+import { readItems, count, purchase, purchaseMany, adjustMany, setThreshold, setBaseline, InventoryError } from '../lib/inventory.js';
+import { consumeLine } from '../lib/consume.js';
 
 // [name, threshold, unit, category] — the level follows from the category.
 // Every item has a baseline (how much the house normally holds), a threshold
@@ -121,6 +122,17 @@ export default async function handler(req, res) {
       // "Bought everything": [{id, amount, edited}] for the whole cart at once.
       case 'boughtAll':
         await purchaseMany(sql, body.items);
+        break;
+      // After cooking: "2 עגבניות, בצל, ביצים 3" typed into the search box.
+      // Answers with the state plus what it took off and what it didn't find.
+      case 'consume': {
+        const consumed = await consumeLine(sql, body.line);
+        for (const level of consumed.levels || []) await touch(level);
+        return res.status(200).json({ ...(await readState()), consumed: { applied: consumed.applied, unmatched: consumed.unmatched } });
+      }
+      // Signed amounts on several items (the undo of a consume line).
+      case 'adjust':
+        for (const level of await adjustMany(sql, body.items)) await touch(level);
         break;
       case 'add': {
         const name = cleanName(body.name);

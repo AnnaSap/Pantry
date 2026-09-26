@@ -167,6 +167,16 @@
   .results li.row.oos .name{color:var(--muted)}
   .levels a{color:var(--muted)}
   li.row.static{cursor:default}
+  .find{display:flex;align-items:center;gap:6px;margin-top:12px}
+  .find input{
+    flex:1;min-width:0;font-family:inherit;font-size:1rem;padding:11px 12px;border-radius:9px;
+    background:var(--shelf);border:1px solid var(--line);color:var(--paper);
+  }
+  .notice.ok{border-color:var(--sage);color:var(--sage)}
+  .notice .undo{
+    margin-inline-start:8px;background:none;border:1px solid currentColor;color:inherit;
+    border-radius:7px;padding:2px 9px;font-family:inherit;font-size:.82rem;cursor:pointer;
+  }
   .stepper button:disabled{opacity:.35;cursor:default}
   .amount{
     width:78px;font-family:inherit;font-size:1rem;padding:8px 10px;border-radius:9px;text-align:center;
@@ -222,6 +232,8 @@ let sortBy = { daily: 'manual', weekly: 'manual', cart: 'manual' };
 try { Object.assign(sortBy, JSON.parse(localStorage.getItem(SORT_KEY))); } catch (e) {}
 // The add form is rebuilt on every render, so what's typed into it lives here.
 let draft = '', addCat = {}, addMsg = '', focusAdd = false;
+// The search box over both check lists; Enter on it takes amounts off ("2 עגבניות, בצל").
+let findQ = '', consumeNote = null, consuming = false, focusFind = false;
 let mailing = false, mailNote = null; // mailNote: { ok, text }
 let tab = 'daily', editing = false, ready = false, syncing = false, err = '';
 let session = null;
@@ -410,6 +422,65 @@ function typing(v) {
   draft = v;
   if (addMsg) { addMsg = ''; const n = document.getElementById('addMsg'); if (n) n.remove(); }
 }
+
+// ── חיפוש והורדה אחרי בישול ───────────────────────────────────────────────
+const normQ = v => String(v || '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+// "2 עגבניות, בצל x3" → ['עגבניות', 'בצל'] — the names being typed, amounts stripped.
+const findSegments = () => findQ.split(/[,;\n،]+/)
+  .map(p => p.replace(/^\s*\d+\s*[x×*]?\s*/, '').replace(/\s*[x×*]?\s*\d+\s*$/, ''))
+  .map(normQ).filter(Boolean);
+function findTyping(v) {
+  const was = findQ; findQ = v;
+  if (!was !== !v) { focusFind = true; render(); return; }   // empty ↔ text: show or hide the lists
+  const box = document.getElementById('findResults');
+  if (box) box.innerHTML = findResults();
+}
+function clearFind() { findQ = ''; consumeNote = null; focusFind = true; render(); }
+function findResults() {
+  const segs = findSegments();
+  const hits = segs.length ? S.items.filter(i => segs.some(q => normQ(i.name).includes(q))) : [];
+  if (!hits.length) return '<div class="cat-empty">אין פריט כזה</div>';
+  return grouped(hits, S.categories).filter(g => g.items.length).map(g =>
+    `<div class="cat"><span>${esc(g.name)}</span><span class="count">${g.items.length}</span></div>${rows(g.items)}`).join('') +
+    '<div class="cart-note">Enter מוריד מהמלאי את מה שכתוב בשורה — למשל "2 עגבניות, בצל, ביצים 3" (בלי מספר = 1).</div>';
+}
+// Enter: the server parses the line against the item names, takes the
+// amounts off, and says what it did; the note offers an undo.
+async function consumeNow() {
+  const line = findQ.trim();
+  if (!line || consuming) return;
+  consuming = true; consumeNote = null; render();
+  try {
+    const { consumed, ...state } = await api('POST', { action: 'consume', line });
+    if (pending) confirmed = JSON.stringify(state); else { S = state; cacheWrite(S); }
+    consumeNote = consumed;
+    if (consumed.applied.length) findQ = '';
+    err = '';
+  } catch (e) {
+    if (e.code !== 401) err = 'ההורדה לא נשמרה — בדקי חיבור';
+  }
+  consuming = false; focusFind = true; render();
+}
+function undoConsume() {
+  if (!consumeNote || !consumeNote.applied.length) return;
+  const items = consumeNote.applied.map(a => ({ id: a.id, amount: a.amount }));
+  consumeNote = null;
+  mutate('adjust', { items }, () => {
+    for (const r of items) { const it = S.items.find(i => i.id === r.id); if (it) it.qty += r.amount; }
+  });
+}
+function searchBox() {
+  const n = consumeNote;
+  const note = !n ? '' : `<div class="notice ${n.applied.length ? 'ok' : ''}" role="status">${n.applied.length
+      ? 'הורדת: ' + n.applied.map(a => `${esc(a.name)} −${a.amount}`).join(' · ') : 'לא הורדתי כלום'}${n.unmatched.length
+      ? ` · לא נמצא: ${n.unmatched.map(esc).join(', ')}` : ''}${n.applied.length
+      ? ' <button class="undo" onclick="undoConsume()">ביטול</button>' : ''}</div>`;
+  return `<div class="find">
+    <input id="findInput" value="${esc(findQ)}" placeholder="חיפוש · או: 2 עגבניות, בצל ⏎ להורדה" aria-label="חיפוש פריט או הורדת כמויות"
+           autocomplete="off" oninput="findTyping(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();consumeNow()}" ${consuming ? 'disabled' : ''}>
+    ${findQ ? '<button class="del" onclick="clearFind()" aria-label="ניקוי החיפוש">×</button>' : ''}
+  </div>${note}<div id="findResults">${findQ ? findResults() : ''}</div>`;
+}
 function setCategory(id, category) {
   const cat = S.categories.find(c => c.id === category);
   if (!cat) return;
@@ -433,7 +504,7 @@ async function mailList() {
   mailing = false; render();
 }
 function goTab(k) {
-  tab = k; editing = false; draft = ''; addMsg = ''; mailNote = null; buyEdit = null; bulk = null; editMsg = '';
+  tab = k; editing = false; draft = ''; addMsg = ''; mailNote = null; buyEdit = null; bulk = null; editMsg = ''; findQ = ''; consumeNote = null;
   if (k !== 'orders') stopPolling();
   else if (ordersView.mode === 'run') loadRun();
   else loadOrders();
@@ -839,15 +910,15 @@ function zone(level) {
       <div class="zone-meta">${when}</div>
     </div>
     <div class="zone-meta">${ago(S.checks[level])} · ${n} חוסרים מתוך ${list.length}</div>
-    ${sortPicker(['manual', 'alpha', 'missing'])}
+    ${editing ? '' : searchBox()}
     ${editMsg ? `<div class="notice" role="alert">${esc(editMsg)}</div>` : ''}
-    ${grouped(list, cats).map(g => {
+    ${findQ && !editing ? '' : sortPicker(['manual', 'alpha', 'missing']) + grouped(list, cats).map(g => {
       const m = g.items.filter(isMissing).length;
       return `<div class="cat"><span>${esc(g.name)}</span>
         <span class="count ${m ? 'warn' : ''}">${m ? m + ' מתוך ' + g.items.length + ' חסרים' : g.items.length}</span></div>
         ${rows(g.items)}`;
     }).join('')}
-    ${editing ? `${addMsg ? `<div class="notice" id="addMsg" role="alert">${esc(addMsg)}</div>` : ''}
+    ${findQ && !editing ? '' : editing ? `${addMsg ? `<div class="notice" id="addMsg" role="alert">${esc(addMsg)}</div>` : ''}
     <div class="editbar add">
       <input id="newName" placeholder="פריט חדש" value="${esc(draft)}" maxlength="60"
              oninput="typing(this.value)" onkeydown="if(event.key==='Enter')addItem()">
@@ -1076,6 +1147,11 @@ function render() {
       ${label}${k === 'cart' && n ? `<span class="badge">${n}</span>` : ''}${k === 'orders' && running ? '<span class="badge">…</span>' : ''}
     </button>`).join('');
 
+  if (focusFind) {
+    focusFind = false;
+    const el = document.getElementById('findInput');
+    if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+  }
   if (focusAdd) {
     focusAdd = false;
     const el = document.getElementById('newName');

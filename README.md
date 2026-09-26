@@ -55,6 +55,14 @@ that. A partial buy keeps it on the list for the rest; a full one takes it
 off. **סיימתי את הקנייה** does the same for the whole list at once — every
 item with its prefilled amount, editable before the one confirmation.
 
+After cooking, use the search box at the top of either check list. Typing
+filters both lists at once (so you needn't know whether onions live in the
+fridge tab or the cupboard tab) and each row keeps its − / +. Typing a line
+like `2 עגבניות, בצל, ביצים 3` and pressing Enter takes those amounts off in
+one go — a name without a number means one — and shows what came off, with
+a "ביטול" that puts it back. Names are matched forgivingly: the exact item,
+else the one starting with what you typed, else the one containing it.
+
 Threshold and baseline are edited separately, in edit mode, and never touch
 the quantity; they're there to be recalibrated as you learn the household's
 pace. The baseline can't go under the threshold: an edit that would do that
