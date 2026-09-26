@@ -109,10 +109,12 @@ export default async function handler(req, res) {
       if (!claimed.length) return res.status(200).json({ level, sent: false, reason: 'already sent today' });
     }
 
-    const items = await sql`select name, min_qty as min, baseline_qty as baseline, qty, unit, category, missing from items
-                            where ${level === 'cart' ? sql`missing` : sql`level = ${level}`}
+    // "Missing" is derived: an item is on the shopping list while it's under its threshold.
+    const items = await sql`select name, min_qty as min, baseline_qty as baseline, qty, unit, category,
+                                   qty < min_qty as missing from items
+                            where ${level === 'cart' ? sql`qty < min_qty` : sql`level = ${level}`}
                             order by sort_order, name`;
-    const [{ count }] = await sql`select count(*)::int as count from items where missing`;
+    const [{ count }] = await sql`select count(*)::int as count from items where qty < min_qty`;
 
     const sent = await sendMail(compose(level, items, count, appUrl()));
 
