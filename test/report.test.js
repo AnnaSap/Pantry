@@ -45,3 +45,23 @@ test('money and status texts', () => {
   assert.equal(money(null), '—');
   assert.equal(ITEM_STATUS.needs_weight, 'חסר משקל ליחידה');
 });
+
+test('composeReport says pick-up for Yochananof and in-store for Osher Ad', () => {
+  const d = {
+    run: { id: 'r2', status: 'done', started_at: '2026-09-26T08:00:00Z', item_count: 1, best_provider: 'osherad', error: null },
+    providers: [
+      { provider: 'osherad', status: 'done', branch: 'בני ברק', matched_count: 1, gap_count: 0, subtotal: 40, delivery_fee: null, total: 40, cart_url: 'https://osherad.co.il/stores/' },
+      { provider: 'yochananof', status: 'done', branch: 'תל אביב יד אליהו', matched_count: 1, gap_count: 0, subtotal: 42, delivery_fee: 15, total: 57, cart_url: 'https://yochananof.co.il/checkout' },
+    ],
+    items: [],
+  };
+  const m = composeReport(d, { base: '' });
+  assert.match(m.subject, /הכי זול: אושר עד \(קנייה בסניף\) · ₪40.00/);
+  assert.match(m.text, /אושר עד: העגלה מוכנה · בסניף בני ברק/);
+  assert.match(m.text, /סכום ₪40.00 · אין משלוח · סה"כ ₪40.00/);
+  assert.match(m.text, /סניפים: https:\/\/osherad.co.il\/stores\//);
+  assert.match(m.text, /יוחננוף: העגלה מוכנה · איסוף מתל אביב יד אליהו/);
+  assert.match(m.text, /סכום ₪42.00 · איסוף ₪15.00 · סה"כ ₪57.00/);
+  assert.match(m.html, /לסניפים של אושר עד/);
+  assert.match(m.html, /לעגלה ביוחננוף — לאישור ההזמנה/);
+});

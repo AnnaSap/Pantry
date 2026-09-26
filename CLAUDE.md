@@ -103,7 +103,11 @@ docs/plans/         implementation plans, committed (see Conventions)
   too (Rami Levy's EcomToken); `account: false` — credentials are ignored (Osher Ad); `forMode(mode)`
   — the provider is a different object per mode (Keshet Teamim: SelfPoint shop / price files);
   `withMode` / `providerById(id, env)` / `enabledProviders(env)` resolve it, so never index
-  `PROVIDERS` directly when about to call a provider.
+  `PROVIDERS` directly when about to call a provider. `fulfillment` — `'delivery'` (default),
+  `'pickup'` (Yochananof: no home delivery, the fee is the pick-up fee) or `'store'` (Osher Ad:
+  no online orders and no delivery, prices are for shopping at the branch, no fee); read with
+  `fulfillmentOf(p)`, sent to the app in `providerSummary`, used for the fee label and the
+  cart link text in the app and the report.
 - `login(creds, delivery, { otp, fetchFn })`: `creds` = `{user, pass, phone, token}`;
   `otp.wait(since)` (lib/otp.js) resolves to the code the phone relayed after `since`, or null after
   two minutes, and keeps the run heartbeat alive; `otp.configured` says whether OTP_SECRET is set.

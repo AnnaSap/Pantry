@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { PROVIDERS, providerById, isEnabled, enabledProviders, runnerFor, credsFor, validateProvider, providerSummary, modeFor } from '../lib/providers/index.js';
+import { PROVIDERS, providerById, isEnabled, enabledProviders, runnerFor, credsFor, validateProvider, providerSummary, modeFor, fulfillmentOf } from '../lib/providers/index.js';
 import tivtaam, { mapProduct as mapTivtaam, mapLine, GUEST_NOTE } from '../lib/providers/tivtaam.js';
 import ramilevy, { mapProduct as mapRamilevy, GUEST_NOTE as RL_GUEST, CAPTCHA_NOTE } from '../lib/providers/ramilevy.js';
 import keshetteamim, { shop as keshetShop, files as keshetFiles } from '../lib/providers/keshetteamim.js';
@@ -30,7 +30,7 @@ test('registry: ids, enablement from env, runner placement', () => {
   assert.deepEqual(credsFor(tivtaam, env), { user: 'u', pass: 'p', token: '', phone: '' });
   assert.equal(runnerFor(tivtaam, env), 'vercel');
   assert.equal(runnerFor(tivtaam, { ...env, PROVIDER_TIVTAAM_RUNNER: 'External' }), 'external');
-  assert.deepEqual(providerSummary(env).find(p => p.id === 'tivtaam'), { id: 'tivtaam', name: 'טיב טעם', site: 'https://www.tivtaam.co.il', enabled: true, mode: 'account', runner: 'vercel' });
+  assert.deepEqual(providerSummary(env).find(p => p.id === 'tivtaam'), { id: 'tivtaam', name: 'טיב טעם', site: 'https://www.tivtaam.co.il', enabled: true, mode: 'account', runner: 'vercel', fulfillment: 'delivery' });
   // Without credentials Tiv Taam still prices the list as a guest; Rami Levy can't.
   assert.deepEqual(providerSummary({}).map(p => [p.id, p.mode, p.enabled]), [['tivtaam', 'guest', true], ['ramilevy', 'guest', true], ['shufersal', 'guest', true], ['yochananof', 'guest', true], ['hazihinam', 'guest', true], ['keshetteamim', 'guest', true], ['osherad', 'guest', true]]);
   assert.equal(modeFor(tivtaam, { PROVIDER_TIVTAAM_GUEST: '0' }), 'off');
@@ -314,4 +314,14 @@ test('jsonFetch: JSON-encodes object params, times out, and reports HTTP errors 
   const arr = [];
   await jsonFetch('https://x.test/ok', { query: { t: [1, 5] }, fetchFn: stub([['ok', {}]], arr) });
   assert.deepEqual(new URL(arr[0].url).searchParams.getAll('t'), ['1', '5']);
+});
+
+test('fulfillment: Yochananof is pick-up only, Osher Ad has no online orders, the rest deliver', () => {
+  assert.deepEqual(Object.fromEntries(providerSummary({}).map(p => [p.id, p.fulfillment])), {
+    tivtaam: 'delivery', ramilevy: 'delivery', shufersal: 'delivery', yochananof: 'pickup',
+    hazihinam: 'delivery', keshetteamim: 'delivery', osherad: 'store',
+  });
+  assert.equal(fulfillmentOf(providerById('osherad', {})), 'store');
+  const p = { ...PROVIDERS.tivtaam, fulfillment: 'drone' };
+  assert.throws(() => validateProvider(p), /fulfillment must be one of/);
 });
