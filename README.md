@@ -243,7 +243,6 @@ order on the supermarket's site. Nothing is ordered by the app itself.
   | Variable | Value |
   | --- | --- |
   | `PROVIDER_<ID>_USER`, `PROVIDER_<ID>_PASS` | the household's account on that chain → account mode |
-  | `PROVIDER_<ID>_PHONE` | for a chain that signs in with an SMS code: the account's phone number (with `OTP_SECRET`, below) |
   | `PROVIDER_<ID>_GUEST=0` | turn the chain's no-account mode off (the chain is then off until an account is set) |
   | `PROVIDER_<ID>_RUNNER=external` | Vercel skips this chain's cart and `npm run order -- run <id>` builds it from another machine (for sites that block foreign servers) |
 
@@ -252,9 +251,9 @@ order on the supermarket's site. Nothing is ordered by the app itself.
   | Chain | `<ID>` | Account | Guest |
   | --- | --- | --- | --- |
   | [Tiv Taam](https://www.tivtaam.co.il) | `TIVTAAM` | site username + password; your open cart is replaced | anonymous cart at the branch serving your address, with its delivery fee |
-  | [Rami Levy](https://www.rami-levy.co.il) | `RAMILEVY` | no password on the site: `USER` = the account's **email**, the site texts a code to `PHONE`, the phone relays it (`OTP_SECRET`). The site also asks for a reCAPTCHA on that call, which the app never fakes — if it insists, `PROVIDER_RAMILEVY_TOKEN` (the `EcomToken` request header copied from your own signed-in browser session, DevTools → Network) gets in without a sign-in | the site prices the list anonymously, delivery line included, at the store that delivers to your address |
+  | [Rami Levy](https://www.rami-levy.co.il) | `RAMILEVY` | no password on the site: `USER` = the account's **email**, the site texts a code to `HOUSEHOLD_PHONE`, the phone relays it (`OTP_SECRET`). The site also asks for a reCAPTCHA on that call, which the app never fakes — if it insists, `PROVIDER_RAMILEVY_TOKEN` (the `EcomToken` request header copied from your own signed-in browser session, DevTools → Network) gets in without a sign-in | the site prices the list anonymously, delivery line included, at the store that delivers to your address |
   | [Shufersal](https://www.shufersal.co.il/online) | `SHUFERSAL` | site email + password (the storefront's own form); your cart is emptied and refilled | anonymous cart on the storefront, priced with the delivery fee of the default area |
-  | [Yochananof](https://yochananof.co.il) | `YOCHANANOF` | site email + password, **or** `PHONE` + `OTP_SECRET` (the site's SMS sign-in); your cart is emptied and refilled. The site is pick-up only: the "delivery fee" is the pick-up fee at the branch in your city | anonymous cart at that branch, same fee |
+  | [Yochananof](https://yochananof.co.il) | `YOCHANANOF` | site email + password, **or** `HOUSEHOLD_PHONE` + `OTP_SECRET` (the site's SMS sign-in); your cart is emptied and refilled. The site is pick-up only: the "delivery fee" is the pick-up fee at the branch in your city | anonymous cart at that branch, same fee |
   | [Hatzi Hinam](https://shop.hazi-hinam.co.il) | `HAZIHINAM` | site email/ID + password; your cart is emptied and refilled, fee and minimum order from the site | anonymous cart with the site's fee and minimum order |
   | [Keshet Teamim](https://www.keshet-teamim.co.il) | `KESHETTEAMIM` | site username + password (a SelfPoint shop like Tiv Taam). Its shop blocks servers, so set `RUNNER=external` and build it from home | the **official price-transparency files** (`url.publishedprices.co.il`): shelf prices at the nearest store, no fee, no cart |
   | [Osher Ad](https://osherad.co.il) | `OSHERAD` | — (no online shop; `USER`/`PASS` are ignored) | the price-transparency files, as above |
@@ -283,7 +282,7 @@ order on the supermarket's site. Nothing is ordered by the app itself.
   | Variable | Value |
   | --- | --- |
   | `OTP_SECRET` | any random string, 16+ characters; the phone sends it as `Authorization: Bearer …` |
-  | `PROVIDER_RAMILEVY_PHONE` (or `_YOCHANANOF_`) | the number the code is sent to |
+  | `HOUSEHOLD_PHONE` | the one number the accounts are registered with, where the codes are sent |
 
   On the phone, an automation app (MacroDroid, Tasker, iOS Shortcuts) with a
   trigger "SMS received" and an action "HTTP POST" to

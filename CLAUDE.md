@@ -97,7 +97,7 @@ docs/plans/         implementation plans, committed (see Conventions)
   makes Vercel skip that provider's cart so `npm run order -- run <id>` builds it elsewhere
   (for sites that block foreign IPs). `.env.example` lists every variable.
 - Provider flags read by the registry (`lib/providers/index.js`): `otp: true` — the chain signs in
-  with an SMS code, so `PROVIDER_<ID>_PHONE` + `OTP_SECRET` count as credentials (Yochananof: the
+  with an SMS code, so `HOUSEHOLD_PHONE` (one number for every chain) + `OTP_SECRET` count as credentials (Yochananof: the
   phone signs in; Rami Levy, `otpByEmail: true`: USER = the email, the code goes to the phone);
   `handoverToken: true` — `PROVIDER_<ID>_TOKEN`, a session token copied from the browser, counts
   too (Rami Levy's EcomToken); `account: false` — credentials are ignored (Osher Ad); `forMode(mode)`

@@ -19,7 +19,7 @@ place, as far as each site allows, and adds `.env.example` listing every variabl
 | Chain | Sign-in | Account cart | Delivery fee | Notes |
 | --- | --- | --- | --- | --- |
 | Tiv Taam | username + password (SelfPoint `POST /sessions`) | the account's open cart, replaced | from the area lookup | unchanged |
-| Rami Levy | **email → SMS code** (`USER` = email, `PHONE` = where the code goes, relayed by the phone) — the site also requires a reCAPTCHA on that call (verified 422), which the app never fakes; `PROVIDER_RAMILEVY_TOKEN` (EcomToken from the browser) is the hand-over | `POST /api/v2/cart` with `EcomToken` (replaces the whole cart) | the `is_delivery` line in the cart answer | guest mode now prices a real cart with the fee too; Cloudflare may want `RUNNER=external` |
+| Rami Levy | **email → SMS code** (`USER` = email, `HOUSEHOLD_PHONE` = where the code goes, relayed by the phone) — the site also requires a reCAPTCHA on that call (verified 422), which the app never fakes; `PROVIDER_RAMILEVY_TOKEN` (EcomToken from the browser) is the hand-over | `POST /api/v2/cart` with `EcomToken` (replaces the whole cart) | the `is_delivery` line in the cart answer | guest mode now prices a real cart with the fee too; Cloudflare may want `RUNNER=external` |
 | Shufersal | email + password (Hybris `j_spring_security_check`, CSRF + cookies) | `cart/remove` then `cart/add` per line, HTML fragments parsed | total − lines (the total includes it) | anonymous carts work too (v1's 405 was the missing CSRF token) → guest mode is a real cart now |
 | Yochananof | email + password (`generateCustomerToken`) **or** phone + SMS code (`sendLoginOtpV2` / `generateCustomerTokenOtp`) | `customerCart` → remove every line, add the list | pick-up fee via `setShippingMethodsOnCart(instore/pickup)`; pick-up only | same GraphQL as the guest path; cart read back after adding |
 | Hatzi Hinam | email/ID + password (`proxy/Login`, bearer token; the browser attaches a reCAPTCHA token, sent empty here) | `DELETE item/removeItemsInCart`, then the same calls with the account's bearer | `order/cartSummary`, as today | `user/info` confirms the account |
@@ -31,7 +31,7 @@ Exact endpoints, bodies and evidence live in the header of each `lib/providers/<
 ## Design
 
 - **Registry** (`lib/providers/index.js`): `modeFor` unchanged for password chains. A provider
-  with `otp: true` is also in account mode with `OTP_SECRET` plus `PROVIDER_<ID>_PHONE` (the
+  with `otp: true` is also in account mode with `OTP_SECRET` plus `HOUSEHOLD_PHONE` (the one number for every chain; the
   account's number, which the run sends itself; Rami Levy, `otpByEmail`, signs in with `USER` =
   the email and the code goes to the phone). `handoverToken: true` accepts `PROVIDER_<ID>_TOKEN`.
   A provider with `account: false` never is in account mode. A provider with `forMode(mode)`

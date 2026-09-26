@@ -46,12 +46,13 @@ test('registry: ids, enablement from env, runner placement', () => {
   assert.equal(modeFor(ramilevy, { PROVIDER_RAMILEVY_USER: 'me@x.il', OTP_SECRET: 's' }), 'account');
   assert.equal(modeFor(ramilevy, { PROVIDER_RAMILEVY_USER: 'me@x.il' }), 'guest');
   assert.equal(modeFor(ramilevy, { PROVIDER_RAMILEVY_TOKEN: 'tok' }), 'account');
-  assert.deepEqual(credsFor(ramilevy, { PROVIDER_RAMILEVY_USER: 'me@x.il', PROVIDER_RAMILEVY_PHONE: '050-123 4567', PROVIDER_RAMILEVY_TOKEN: ' t ' }), { user: 'me@x.il', pass: '', token: 't', phone: '0501234567' });
+  assert.deepEqual(credsFor(ramilevy, { PROVIDER_RAMILEVY_USER: 'me@x.il', HOUSEHOLD_PHONE: '050-123 4567', PROVIDER_RAMILEVY_TOKEN: ' t ' }), { user: 'me@x.il', pass: '', token: 't', phone: '0501234567' });
   assert.equal(credsFor(tivtaam, { PROVIDER_TIVTAAM_TOKEN: 'x' }).token, '', 'only a hand-over chain reads TOKEN');
   // Yochananof: a phone number stands in for a password when the relay is on.
   const yo = PROVIDERS.yochananof;
-  assert.equal(modeFor(yo, { PROVIDER_YOCHANANOF_PHONE: '0501234567', OTP_SECRET: 's' }), 'account');
-  assert.equal(modeFor(yo, { PROVIDER_YOCHANANOF_PHONE: '0501234567' }), 'guest');
+  assert.equal(modeFor(yo, { HOUSEHOLD_PHONE: '054-909 0330', OTP_SECRET: 's' }), 'account');
+  assert.equal(modeFor(yo, { HOUSEHOLD_PHONE: '0549090330' }), 'guest');
+  assert.equal(credsFor(tivtaam, { HOUSEHOLD_PHONE: '0549090330' }).phone, '', 'a password chain never carries the phone');
   assert.throws(() => validateProvider({ id: 'x', name: 'X', site: 's' }), /cartUrl must be a function/);
   assert.throws(() => validateProvider({ ...tivtaam, id: 'Bad-Id' }), /lowercase/);
 });
