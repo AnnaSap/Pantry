@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pageRequest, pageResponse, pageFetch, createSniffer, browserOf, profileDir } from '../lib/browser.js';
+import { pageRequest, pageResponse, pageFetch, createSniffer, browserOf, profileDir, explainBrowserError } from '../lib/browser.js';
 import { jsonFetch } from '../lib/providers/http.js';
 import { runnerFor, modeFor, providerById, isEnabled, PROVIDERS, withFetch } from '../lib/providers/index.js';
 import tivtaam from '../lib/providers/tivtaam.js';
@@ -179,4 +179,19 @@ test('hazihinam: inside the browser general/init has no guest token, and search 
   assert.deepEqual(await hazihinam.search('חלב', { fetchFn }), []);
   const s = calls.find(c => c.url.includes('getItemsBySearch'));
   assert.equal(s.init.headers.authorization, undefined);
+});
+
+test('explainBrowserError turns a crash into one line saying what failed and what to try', () => {
+  const blocked = Object.assign(new Error('keshetteamim branches: האתר חוסם גישה משרתים (Cloudflare) — אפשר להריץ את הספק הזה ממחשב ביתי (PROVIDER_<ID>_RUNNER=external)'), { code: 'blocked', status: 403 });
+  assert.equal(explainBrowserError(blocked, { name: 'קשת טעמים' }, 'delivery'),
+    'קשת טעמים (איתור הסניף): האתר חוסם גם את הדפדפן (Cloudflare) — פתחו את האתר בלשונית שנפתחה; אם הוא נפתח שם, הריצו שוב. אם לא, הרשת הזאת לא זמינה מהמחשב הזה');
+
+  const timeout = Object.assign(new Error('page.goto: Timeout 60000ms exceeded.\nCall log:\n  - navigating to "https://www.tivtaam.co.il/", waiting until "load"'), { name: 'TimeoutError' });
+  assert.equal(explainBrowserError(timeout, { name: 'טיב טעם' }, 'open'),
+    'טיב טעם (פתיחת האתר): האתר לא נטען בזמן (https://www.tivtaam.co.il/) — בדקו את החיבור לאינטרנט ושהאתר נפתח בדפדפן רגיל, ונסו שוב');
+
+  assert.match(explainBrowserError(new Error('page.evaluate: Target page, context or browser has been closed'), { name: 'שופרסל' }), /^שופרסל: הדפדפן או הלשונית נסגרו באמצע/);
+  assert.match(explainBrowserError(new Error('page.goto: net::ERR_NAME_NOT_RESOLVED at https://x'), { name: 'רמי לוי' }, 'open'), /^רמי לוי \(פתיחת האתר\): שגיאת רשת \(net::ERR_NAME_NOT_RESOLVED\)/);
+  assert.equal(explainBrowserError(Object.assign(new Error('cart → HTTP 500: oops\nmore'), { status: 500 }), { name: 'חצי חינם' }), 'חצי חינם: cart → HTTP 500: oops [HTTP 500]');
+  assert.equal(explainBrowserError(new Error('boom'), null), 'boom');
 });

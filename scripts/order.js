@@ -22,7 +22,7 @@
 import { createInterface } from 'node:readline/promises';
 import { PROVIDERS, providerById, providerSummary, credsFor, runnerFor, withFetch } from '../lib/providers/index.js';
 import { deliveryAddress, addressText } from '../lib/delivery.js';
-import { createBrowser } from '../lib/browser.js';
+import { createBrowser, explainBrowserError } from '../lib/browser.js';
 
 const [cmd, ...args] = process.argv.slice(2);
 const out = v => console.log(JSON.stringify(v, null, 2));
@@ -40,10 +40,19 @@ const ask = async q => {
 
 // Chrome opens only when a browser chain is reached. A chain that isn't
 // signed in waits for the household: Enter looks again, "s" skips it.
-const browser = createBrowser({
-  log: { info: m => console.error(m) },
-  onSignedOut: async p => (await ask(`לא מחוברים ל${p.name}. התחברו בלשונית שנפתחה ולחצו Enter (או s לדלג): `)).toLowerCase() !== 's',
-});
+const browser = {
+  ...createBrowser({
+    log: { info: m => console.error(m) },
+    onSignedOut: async p => (await ask(`לא מחוברים ל${p.name}. התחברו בלשונית שנפתחה ולחצו Enter (או s לדלג): `)).toLowerCase() !== 's',
+  }),
+  explain: explainBrowserError,
+};
+
+// An error as one readable line (the stack only with DEBUG=1).
+const report = (e, line) => {
+  console.error('✗ ' + line);
+  if (process.env.DEBUG) console.error(e);
+};
 
 async function withDb(fn) {
   if (!process.env.POSTGRES_URL) { console.error('POSTGRES_URL is not set'); process.exit(1); }
@@ -95,13 +104,22 @@ try {
       const ids = args.length ? args : Object.keys(PROVIDERS).filter(id => runnerFor(PROVIDERS[id]) === 'browser');
       if (!ids.length) { console.error('no provider has PROVIDER_<ID>_RUNNER=browser — name one: npm run order -- browser <id>'); process.exitCode = 1; break; }
       const address = deliveryAddress();
+      // One chain failing (blocked, slow, closed tab) doesn't stop the others.
       for (const id of ids) {
         const p = provider(id);
         if (!p.browser) { console.error(`${id}: no browser support`); continue; }
-        const b = await browser.open(p);
-        const delivery = await withFetch(p, b.fetchFn).resolveDelivery(address);
-        const s = await b.session(delivery);
-        console.log(`${p.name}: ${s ? 'מחוברים' : 'לא מחוברים'}${delivery?.branchName ? ' · ' + delivery.branchName : ''}`);
+        let step = 'open';
+        try {
+          const b = await browser.open(p);
+          step = 'delivery';
+          const delivery = await withFetch(p, b.fetchFn).resolveDelivery(address);
+          step = 'session';
+          const s = await b.session(delivery);
+          console.log(`${p.name}: ${s ? 'מחוברים' : 'לא מחוברים'}${delivery?.branchName ? ' · ' + delivery.branchName : ''}`);
+        } catch (e) {
+          report(e, explainBrowserError(e, p, step));
+          process.exitCode = 1;
+        }
       }
       await ask('Enter לסגירת הדפדפן: ');
       break;
@@ -114,7 +132,9 @@ try {
       process.exit(1);
   }
 } catch (e) {
-  console.error(e);
+  // Only `browser` talks through Chrome; elsewhere the error's own words are right.
+  const oneLine = String(e?.message || e).split('\n')[0] + ([e?.code && `code ${e.code}`, e?.status && `HTTP ${e.status}`].filter(Boolean).join(', ').replace(/^(.+)$/, ' [$1]'));
+  report(e, cmd === 'browser' ? explainBrowserError(e, PROVIDERS[args[0]]) : oneLine);
   process.exitCode = 1;
 } finally {
   await browser.close();

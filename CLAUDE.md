@@ -126,7 +126,11 @@ docs/plans/         implementation plans, committed (see Conventions)
   chain is in account mode with no credentials. Signed out → the CLI waits for Enter, else
   `skipped`. Only `scripts/` imports lib/browser.js, so it stays out of the Vercel bundle.
   Same stance as below: no stealth, no captcha solving; Keshet Teamim's Cloudflare blocked the
-  automated Chrome after a few visits on 2026-09-26 (reported as `blocked`).
+  automated Chrome after a few visits on 2026-09-26 (reported as `blocked`). Errors from a browser
+  chain go through `explainBrowserError(e, p, step)` → one Hebrew line (blocked / page timeout /
+  closed tab / network / other + code, HTTP status); `npm run order -- browser` reports it per chain
+  and goes on to the next (stack only with `DEBUG=1`). Pages wait for `domcontentloaded`, `load`
+  gets 15 s of grace (Tiv Taam's full load timed out after 60 s).
 - Stale runs: heartbeat older than 3 min → `stale`; the app offers "המשך" which re-enters
   `continueRun`. `setCart` always replaces the provider's cart, so re-running is safe.
 

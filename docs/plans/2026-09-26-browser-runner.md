@@ -73,3 +73,8 @@ scripts/order.js        `browser` command; start/run also run browser rows
 - Still to confirm with real accounts: which request header carries the SelfPoint and
   Yochananof tokens once signed in (expected `authorization`), and that Rami Levy's `user.token`
   is accepted as `EcomToken`.
+- Errors: `npm run order -- browser` crashed on the first failing chain with a stack trace
+  (Keshet Teamim blocked while resolving the branch; Tiv Taam's `page.goto` waiting for `load`
+  timed out after 60 s). Now each chain's error becomes one line from `explainBrowserError`
+  (what failed, at which step, what to try) and the other chains still run; runs store the same
+  line. Navigation waits for `domcontentloaded` and gives `load` only 15 s.
