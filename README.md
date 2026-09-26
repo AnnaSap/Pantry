@@ -251,7 +251,12 @@ order on the supermarket's site. Nothing is ordered by the app itself.
   (`lib/weights.js`) or the chain's own figure; edit mode has it too. The
   pantry keeps counting units; the cart shows kilograms.
 
-- *A run* snapshots the shopping list, and per chain: signs in, replaces the
+- *What goes in.* A run is triggered by the shopping list (items under their
+  threshold), but since an order is being made anyway, every item that is
+  under its **baseline** joins it too, topped up to the baseline and marked
+  "השלמה לבייסליין". Nothing under the threshold means no order, however
+  many items sit a little under their baseline.
+- *A run* snapshots that list, and per chain: signs in, replaces the
   account's open cart with the list, reads back prices, delivery fee and
   total, and stores every line (or why it's missing: no pin, no weight, out of
   stock, product gone). One run at a time; the tab polls while it goes. On the

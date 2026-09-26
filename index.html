@@ -838,7 +838,9 @@ function orders() {
   if (!O) return `<div class="zone"><div class="empty">טוען הזמנות…</div></div>`;
   const enabled = O.providers.filter(p => p.enabled);
   const list = missingAll();
-  const unpinned = P ? list.filter(i => enabled.some(p => !P.pins[p.id + ':' + i.id])).length : 0;
+  // Under the baseline but not under the threshold: they ride along on an order.
+  const topups = list.length ? S.items.filter(i => !i.missing && i.qty < i.baseline) : [];
+  const unpinned = P ? list.concat(topups).filter(i => enabled.some(p => !P.pins[p.id + ':' + i.id])).length : 0;
   const problems = [];
   if (!O.address.ok) problems.push('כתובת המשלוח לא הוגדרה בשרת (DELIVERY_CITY, DELIVERY_STREET, DELIVERY_HOUSE)');
   if (!enabled.length) problems.push('אף סופר לא חובר עדיין (PROVIDER_TIVTAAM_USER / _PASS בשרת)');
@@ -852,7 +854,7 @@ function orders() {
     </div>
     ${problems.map(t => `<div class="notice">${esc(t)}</div>`).join('')}
     <div class="cart-note">${list.length
-      ? `${list.length} פריטים ברשימת הקניות${enabled.length ? (unpinned ? ` · ל־${unpinned} עוד לא נבחר מוצר: הריצה תבחר את הזול ביותר שמתאים לשם` : ' · לכולם נבחר מוצר') : ''}`
+      ? `${list.length} פריטים ברשימת הקניות${topups.length ? ` + ${topups.length} שמתחת לבייסליין יצטרפו להזמנה (${topups.map(i => esc(i.name)).join(', ')})` : ''}${enabled.length ? (unpinned ? ` · ל־${unpinned} עוד לא נבחר מוצר: הריצה תבחר את הזול ביותר שמתאים לשם` : ' · לכולם נבחר מוצר') : ''}`
       : 'רשימת הקניות ריקה — אין מה להזמין'}</div>
     <button class="bigbtn" onclick="startOrder()" ${canStart && !orderBusy ? '' : 'disabled'}>${orderBusy ? 'מתחיל…' : O.running ? 'הזמנה רצה עכשיו…' : 'לבנות עגלות בסופרים'}</button>
     ${orderNote ? `<div class="mailnote ${orderNote.ok ? '' : 'bad'}" role="status">${esc(orderNote.text)}</div>` : ''}
@@ -925,7 +927,7 @@ function pinsView() {
   const back = `<button class="ghost" onclick="backToOrders()">→ להזמנות</button>`;
   if (!P) return `<div class="zone"><div class="empty">טוען…</div>${back}</div>`;
   if (!enabled.length) return `<div class="zone"><div class="notice">אף סופר לא חובר עדיין</div>${back}</div>`;
-  const groups = [['ברשימת הקניות', missingAll()], ['שאר הפריטים', S.items.filter(i => !i.missing)]];
+  const groups = [['ברשימת הקניות', missingAll()], ['מתחת לבייסליין (יצטרפו להזמנה)', S.items.filter(i => !i.missing && i.qty < i.baseline)], ['שאר הפריטים', S.items.filter(i => !i.missing && i.qty >= i.baseline)]];
   return `<div class="zone">
     <div class="zone-head"><div class="zone-name">בחירת מוצרים בסופרים</div></div>
     <div class="cart-note">לכל פריט אפשר לבחור את המוצר המדויק בכל סופר. פריט בלי בחירה מקבל אוטומטית את המוצר הזול ביותר שמתאים לשם שלו (למשל "חלב 3%") — ובחירה ידנית תמיד גוברת.</div>

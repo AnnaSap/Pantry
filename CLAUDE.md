@@ -62,8 +62,10 @@ docs/plans/         implementation plans, committed (see Conventions)
 
 ## Automatic ordering (v1)
 
-- Manual trigger. One run at a time (partial unique index on `order_runs`). A run snapshots the
-  shopping list, then per enabled provider: login → build the cart from **pinned** products
+- Manual trigger. One run at a time (partial unique index on `order_runs`). A run snapshots
+  `orderList()` (lib/pantry.js): the shopping list (items under their threshold) plus, once
+  there is one, every item under its baseline (`topup: true`, bought up to the baseline); no
+  missing item → no order. Then per enabled provider: login → build the cart from **pinned** products
   (`provider_products`) → read prices, delivery fee, totals → store per-item rows; when all
   providers are terminal the run is finalized and the report emailed once (`emailed_at` claim).
   No order is placed; the cart link is where the household approves it by hand.

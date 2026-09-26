@@ -60,9 +60,11 @@ test('a run builds one priced cart per enabled provider, records gaps, and email
       { id: 'gone', name: 'קפה', baseline: 2, qty: 0 },                  // pinned product vanished
       { id: 'nopin', name: 'תה', baseline: 2, qty: 0 },                  // no pin, nothing in the catalog
       { id: 'auto', name: 'שמן זית', baseline: 2, qty: 0 },               // no pin → the cheapest fit is picked
-      { id: 'full', name: 'סוכר', baseline: 2, qty: 2, missing: false }, // not on the list
+      { id: 'full', name: 'סוכר', baseline: 2, qty: 2, missing: false }, // at its baseline: not ordered
+      { id: 'topup', name: 'קמח', baseline: 4, qty: 3, missing: false }, // under the baseline, not the threshold: rides along
     ]);
     await pin(sql, 'fake', 'milk', 'm1');
+    await pin(sql, 'fake', 'topup', 'f1');
     await pin(sql, 'fake', 'tom', 'tom', 'weight');
     await pin(sql, 'fake', 'cuc', 'cuc', 'weight');
     await pin(sql, 'fake', 'oos', 'oos');
@@ -83,11 +85,11 @@ test('a run builds one priced cart per enabled provider, records gaps, and email
     const d = await r.getRun(started.id);
     assert.equal(d.run.status, 'done');
     assert.equal(d.run.best_provider, 'fake');
-    assert.equal(d.run.item_count, 7);
+    assert.equal(d.run.item_count, 8);
     assert.equal(d.run.started_by, 'me@x.il');
     const p = d.providers[0];
-    assert.deepEqual([p.status, p.branch, p.matched_count, p.gap_count, p.cart_url], ['done', 'סניף בדיקה', 3, 4, 'https://fake.test/cart/c1']);
-    assert.deepEqual([p.subtotal, p.delivery_fee, p.total], [31.56, 25, 56.56]);
+    assert.deepEqual([p.status, p.branch, p.matched_count, p.gap_count, p.cart_url], ['done', 'סניף בדיקה', 4, 4, 'https://fake.test/cart/c1']);
+    assert.deepEqual([p.subtotal, p.delivery_fee, p.total], [38.56, 25, 63.56]);
 
     const by = Object.fromEntries(d.items.map(i => [i.item_id, i]));
     assert.deepEqual([by.milk.status, by.milk.qty, by.milk.unit_price, by.milk.line_total], ['matched', 2, 7, 14]);
@@ -98,11 +100,12 @@ test('a run builds one priced cart per enabled provider, records gaps, and email
     assert.deepEqual([by.nopin.status, by.nopin.note], ['not_found', 'לא נמצא מוצר מתאים בחיפוש']);
     assert.deepEqual([by.auto.status, by.auto.product_name, by.auto.line_total, by.auto.note], ['matched', 'שמן זית כתית 1 ליטר', 14, 'נבחר אוטומטית: הזול מבין 2'], 'the cheapest of the two olive oils (priced by the fake cart at 7); canola does not fit the name');
     assert.equal(by.full, undefined);
+    assert.deepEqual([by.topup.status, by.topup.wanted_qty, by.topup.line_total, by.topup.note], ['matched', 1, 7, 'השלמה לבייסליין'], 'topped up to the baseline, and says so');
     const [autoPinRow] = await sql`select product_id, auto, query from provider_products where provider = 'fake' and item_id = 'auto'`;
     assert.deepEqual(autoPinRow, { product_id: 'o2', auto: true, query: 'שמן זית' }, 'the automatic pick is saved as an auto pin');
 
     const sent = fake.calls.find(c => c[0] === 'setCart')[1];
-    assert.deepEqual(sent.map(l => [l.productId, l.qty, l.soldBy]), [['m1', 2, 'unit'], ['tom', 0.4, 'weight'], ['oos', 2, 'unit'], ['gone', 2, 'unit'], ['o2', 2, 'unit']]);
+    assert.deepEqual(sent.map(l => [l.productId, l.qty, l.soldBy]), [['m1', 2, 'unit'], ['tom', 0.4, 'weight'], ['oos', 2, 'unit'], ['gone', 2, 'unit'], ['o2', 2, 'unit'], ['f1', 1, 'unit']]);
     assert.deepEqual(fake.calls.filter(c => c[0] === 'search').map(c => c[1]), ['תה', 'שמן זית'], 'only items without a hand pin are searched');
     assert.equal(fake.calls.find(c => c[0] === 'login')[1].user, 'u');
 
@@ -192,6 +195,9 @@ test('startRun refuses without an address, providers, or a shopping list', { ski
     const mk = e => createRunner({ sql, providers: { fake }, env: e, report: async () => ({ ok: true }) });
     assert.deepEqual(await mk({}).startRun(), { status: 503, error: 'no_address' });
     assert.deepEqual(await mk({ DELIVERY_CITY: 'a', DELIVERY_STREET: 'b', DELIVERY_HOUSE: '1' }).startRun(), { status: 503, error: 'no_providers' });
+    assert.deepEqual(await mk(env).startRun(), { status: 400, error: 'empty' });
+    // Items under their baseline alone don't make an order; only the shopping list does.
+    await seedItems(sql, [{ id: 'flour', name: 'קמח', baseline: 4, qty: 3, missing: false }]);
     assert.deepEqual(await mk(env).startRun(), { status: 400, error: 'empty' });
   } finally { await sql.end(); }
 });
