@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import yochananof, { mapProduct, GUEST_NOTE } from '../../lib/providers/yochananof.js';
+import yochananof, { mapProduct, findBranch, GUEST_NOTE } from '../../lib/providers/yochananof.js';
 
 const fixture = async name => JSON.parse(await readFile(new URL(`../fixtures/yochananof/${name}`, import.meta.url), 'utf8'));
 // Answers GraphQL by the operation's first word/field; records store header and variables.
@@ -30,11 +30,30 @@ test('yochananof: search sends the store header and maps products (by_kilo → w
 test('yochananof: resolveDelivery picks the branch carrying the city name', async () => {
   const stores = { availableStores: [{ store_code: 's72', store_name: 'אור יהודה המפעל גדול פיק אפ' }, { store_code: 's79', store_name: 'תל אביב יד אליהו פיק אפ' }, { store_code: 'default', store_name: 'Default Store View' }] };
   const fetchFn = gqlStub({ availableStores: stores });
-  const d = await yochananof.resolveDelivery({ city: 'תל אביב', street: 'x', house: '1' }, null, { fetchFn });
+  const d = await yochananof.resolveDelivery({ city: 'תל אביב', street: 'x', house: '1' }, null, { fetchFn, env: {} });
   assert.deepEqual([d.branchId, d.branchName, d.note], ['s79', 'תל אביב יד אליהו', '']);
-  const none = await yochananof.resolveDelivery({ city: 'אילת', street: 'x', house: '1' }, null, { fetchFn });
+  const none = await yochananof.resolveDelivery({ city: 'אילת', street: 'x', house: '1' }, null, { fetchFn, env: {} });
   assert.equal(none.branchId, 's79');
   assert.match(none.note, /לא נמצא סניף/);
+});
+
+test('yochananof: PROVIDER_YOCHANANOF_BRANCH picks the branch by code or name, else says why', async () => {
+  const list = [{ code: 's72', name: 'אור יהודה המפעל גדול פיק אפ' }, { code: 's79', name: 'תל אביב יד אליהו פיק אפ' }, { code: 's82', name: 'צומת חולון בן צבי פיק אפ' }];
+  assert.equal(findBranch(list, 'S82').code, 's82');
+  assert.equal(findBranch(list, 'סניף תל אביב – יד אליהו').code, 's79');
+  assert.equal(findBranch(list, 'בן צבי').code, 's82');
+  assert.equal(findBranch(list, 'תל אביב – נחלת יצחק'), null);
+
+  const stores = { availableStores: [{ store_code: 's72', store_name: 'אור יהודה המפעל גדול פיק אפ' }, { store_code: 's79', store_name: 'תל אביב יד אליהו פיק אפ' }] };
+  const fetchFn = gqlStub({ availableStores: stores });
+  const address = { city: 'תל אביב', street: 'x', house: '1' };
+  const d = await yochananof.resolveDelivery(address, null, { fetchFn, env: { PROVIDER_YOCHANANOF_BRANCH: 'אור יהודה' } });
+  assert.deepEqual([d.branchId, d.branchName, d.note], ['s72', 'אור יהודה המפעל גדול', '']);
+  const noAddress = await yochananof.resolveDelivery(null, null, { fetchFn, env: { PROVIDER_YOCHANANOF_BRANCH: 's72' } });
+  assert.deepEqual([noAddress.branchId, noAddress.note], ['s72', '']);
+  const missing = await yochananof.resolveDelivery(address, null, { fetchFn, env: { PROVIDER_YOCHANANOF_BRANCH: 'נחלת יצחק' } });
+  assert.equal(missing.branchId, 's79');
+  assert.match(missing.note, /"נחלת יצחק" אינו נקודת איסוף.*יד אליהו/);
 });
 
 test('yochananof: a guest cart is created, filled, given the pick-up method and read back; unknown skus become gaps', async () => {

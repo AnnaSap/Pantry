@@ -182,7 +182,9 @@ docs/plans/         implementation plans, committed (see Conventions)
   when signed in. Cart page `/online/he/cart/cartsummary`. Fixtures hold real fragments.
 - **Yochananof** (`yochananof`): Magento 2 GraphQL at `https://api.yochananof.co.il/graphql`,
   header `store: <code>` (each pick-up branch is a store view, e.g. `s79` תל אביב; `default`
-  holds nothing, no header = `s82`). `products(search:)` gives `sku`, `price_range`, `stock_status`,
+  holds nothing, no header = `s82`). `PROVIDER_YOCHANANOF_BRANCH` (code or name, `findBranch`) picks the
+  pick-up branch, else the one named after `DELIVERY_CITY`; only 24 of the chain's stores are pick-up
+  views (`availableStores`; e.g. תל אביב נחלת יצחק is not, 2026-09-27). `products(search:)` gives `sku`, `price_range`, `stock_status`,
   `by_kilo`, `categories`, `stock_item_config.qty_increments` (0.5 kg for produce). Guest cart:
   `createEmptyCart` + `addProductsToCart` (kg for `by_kilo`; adding an existing sku accumulates;
   the add answer's row_total lags → read the cart again). Account: `generateCustomerToken(email,
