@@ -86,7 +86,9 @@ test('a price-files provider picks the store in the city, searches its newest pr
 
   const guest = await p.login({ user: '', pass: '' }, d);
   assert.deepEqual([guest.guest, guest.branchId, guest.note], [true, '003', GUEST_NOTE]);
-  await assert.rejects(p.login({ user: 'a', pass: 'b' }, d), e => e.code === 'not_implemented');
+  const withCreds = await p.login({ user: 'a', pass: 'b' }, d);
+  assert.equal(withCreds.guest, true, 'credentials cannot be used: still the price files');
+  assert.match(withCreds.note, /אין חשבון/);
   const cart = await p.setCart(guest, [
     { productId: '7290004131074', name: 'חלב', qty: 2, soldBy: 'unit', meta: {} },
     { productId: '13008', name: 'עגבניה', qty: 0.6, soldBy: 'weight', meta: {} },

@@ -9,7 +9,9 @@ api/digest.js     emails a list: on demand from the app, weekly from Vercel Cron
 api/order.js      automatic ordering: starts a run, reports its progress and results
 api/products.js   the pin screen: search a supermarket's catalog, pin a product to an item
 lib/pantry.js     shared: the database connection, auth check and the category list
-lib/providers/    one file per supermarket chain (tivtaam, ramilevy) + the registry
+lib/providers/    one file per supermarket chain + the registry
+lib/otp.js        SMS verification codes relayed from the household phone (Rami Levy sign-in)
+api/otp.js        where the phone posts them
 lib/ordering/     the run itself and the report email
 lib/weights.js    units → kg for produce, with default unit weights
 db/migrations/    the schema, one numbered SQL file per change; db/migrate.js applies them
@@ -17,6 +19,7 @@ scripts/order.js  the ordering runner from the command line
 test/             `npm test`
 docs/plans/       implementation plans (committed with their features)
 vercel.json       the weekly cron schedule and the ordering function's time limit
+.env.example      every environment variable the app reads, with comments
 ```
 
 ## The lists
@@ -229,15 +232,38 @@ order on the supermarket's site. Nothing is ordered by the app itself.
   | `DELIVERY_CITY`, `DELIVERY_STREET`, `DELIVERY_HOUSE` | required |
   | `DELIVERY_APARTMENT`, `DELIVERY_FLOOR`, `DELIVERY_ENTRANCE`, `DELIVERY_ZIP` | optional |
 
-- *Chains* — a chain is on when its account is set:
+- *Chains* — every chain runs in one of two modes. Without an account it runs
+  **as a guest**: a real cart or catalog pricing on the site, so the prices
+  (and where the site tells one, the delivery fee) are real, but it is not
+  your cart there — to order you sign in on the site and add the products.
+  With an account the run **signs in and replaces the household's own cart**
+  with the list, so approving the order is one click on the site. Every chain
+  has the same variables (`.env.example` lists them all):
 
   | Variable | Value |
   | --- | --- |
-  | `PROVIDER_TIVTAAM_USER`, `PROVIDER_TIVTAAM_PASS` | the household's [Tiv Taam](https://www.tivtaam.co.il) account. Without them Tiv Taam still runs **as a guest**: the cart is built anonymously and the prices, delivery fee and totals are real, but it isn't your cart on the site — to order, sign in there and add the products (set `PROVIDER_TIVTAAM_GUEST=0` to turn guest mode off) |
-  | `PROVIDER_RAMILEVY_USER`, `PROVIDER_RAMILEVY_PASS` | Rami Levy — next version (its sign-in needs an SMS code); leave unset. Without them the list is **priced from the catalog** at a store in your city: real prices, no delivery fee |
-  | `PROVIDER_SHUFERSAL_*`, `PROVIDER_YOCHANANOF_*`, `PROVIDER_HAZIHINAM_*` | Shufersal, Yochananof and Hatzi Hinam — account sign-in is the next version; each already works without one. Shufersal is priced from its catalog; Yochananof builds a guest cart at the branch in your city; Hatzi Hinam builds a guest cart and reports its delivery fee and minimum order |
-  | `PROVIDER_KESHETTEAMIM_*`, `PROVIDER_OSHERAD_*` | Keshet Teamim and Osher Ad have no usable online API for a server (Keshet Teamim's shop blocks servers, Osher Ad has no shop), so they are priced from the **official price-transparency files** every chain must publish (`url.publishedprices.co.il`, public per-chain user, no password): shelf prices at the store nearest your city, no delivery fee, no cart |
-  | `PROVIDER_<ID>_GUEST=0` | turn a chain's no-account mode off |
+  | `PROVIDER_<ID>_USER`, `PROVIDER_<ID>_PASS` | the household's account on that chain → account mode |
+  | `PROVIDER_<ID>_GUEST=0` | turn the chain's no-account mode off (the chain is then off until an account is set) |
+  | `PROVIDER_<ID>_RUNNER=external` | Vercel skips this chain's cart and `npm run order -- run <id>` builds it from another machine (for sites that block foreign servers) |
+
+  `<ID>` is the chain id in upper case. What each chain does in each mode:
+
+  | Chain | `<ID>` | Account | Guest |
+  | --- | --- | --- | --- |
+  | [Tiv Taam](https://www.tivtaam.co.il) | `TIVTAAM` | site username + password; your open cart is replaced | anonymous cart at the branch serving your address, with its delivery fee |
+  | [Rami Levy](https://www.rami-levy.co.il) | `RAMILEVY` | no password on the site: `USER` = the account's **email**, the site texts a code to `HOUSEHOLD_PHONE`, the phone relays it (`OTP_SECRET`). The site also asks for a reCAPTCHA on that call, which the app never fakes — if it insists, `PROVIDER_RAMILEVY_TOKEN` (the `EcomToken` request header copied from your own signed-in browser session, DevTools → Network) gets in without a sign-in | the site prices the list anonymously, delivery line included, at the store that delivers to your address |
+  | [Shufersal](https://www.shufersal.co.il/online) | `SHUFERSAL` | site email + password (the storefront's own form); your cart is emptied and refilled | anonymous cart on the storefront, priced with the delivery fee of the default area |
+  | [Yochananof](https://yochananof.co.il) | `YOCHANANOF` | site email + password, **or** `HOUSEHOLD_PHONE` + `OTP_SECRET` (the site's SMS sign-in); your cart is emptied and refilled. The site is pick-up only: the "delivery fee" is the pick-up fee at the branch in your city | anonymous cart at that branch, same fee |
+  | [Hatzi Hinam](https://shop.hazi-hinam.co.il) | `HAZIHINAM` | site email/ID + password; your cart is emptied and refilled, fee and minimum order from the site | anonymous cart with the site's fee and minimum order |
+  | [Keshet Teamim](https://www.keshet-teamim.co.il) | `KESHETTEAMIM` | site username + password (a SelfPoint shop like Tiv Taam). Its shop blocks servers, so set `RUNNER=external` and build it from home | the **official price-transparency files** (`url.publishedprices.co.il`): shelf prices at the nearest store, no fee, no cart |
+  | [Osher Ad](https://osherad.co.il) | `OSHERAD` | — (no online shop; `USER`/`PASS` are ignored) | the price-transparency files, as above |
+
+  A chain whose sign-in cannot be finished by the server (the SMS code never
+  arrived, the site insisted on its captcha, a hand-over token expired) still
+  prices the list as a guest, and the run says why it is not your cart.
+  Account sign-ins were built from each site's own JavaScript and probed
+  without an account; the first run with real credentials is the real test
+  (`npm run order -- login <id>` shows what the site answered).
 
   **No account is needed for the comparison.** Every chain runs in its
   no-account mode by default, so the הזמנות tab works in production the
@@ -247,8 +273,33 @@ order on the supermarket's site. Nothing is ordered by the app itself.
   others, and **בדיקת חיבור לסופרים מהשרת** on the tab checks every chain
   from where the app is hosted. Such a chain can be run from a home machine
   with `PROVIDER_<ID>_RUNNER=external`. The app does not try to disguise
-  itself as a browser to get past those pages.
-  | `PROVIDER_<ID>_RUNNER` | optional, `external`: Vercel skips this chain's cart and `npm run order -- run <id>` builds it from another machine (for sites that block foreign servers) |
+  itself as a browser to get past those pages, and it does not fill in
+  captchas.
+
+- *SMS codes* — Rami Levy (and Yochananof, if you prefer its phone sign-in)
+  text a one-time code to the account's phone. The phone forwards it:
+
+  | Variable | Value |
+  | --- | --- |
+  | `OTP_SECRET` | any random string, 16+ characters; the phone sends it as `Authorization: Bearer …` |
+  | `HOUSEHOLD_PHONE` | the one number the accounts are registered with, where the codes are sent |
+
+  On the phone, an automation app (MacroDroid, Tasker, iOS Shortcuts) with a
+  trigger "SMS received" and an action "HTTP POST" to
+  `https://YOUR-APP.vercel.app/api/otp`, header `Authorization: Bearer <OTP_SECRET>`,
+  JSON body `{"text": "<the message text>", "sender": "<the sender>"}`. The
+  server pulls the code out of the text, keeps it for ten minutes, and the
+  run that asked for it takes the first unused one that arrives after it
+  asked (the run waits up to two minutes, showing "ממתין לקוד מה-SMS…").
+  Codes are never logged. To test the relay by hand:
+
+  ```bash
+  curl -X POST -H "Authorization: Bearer $OTP_SECRET" -H 'content-type: application/json' \
+    -d '{"text":"קוד האימות שלך הוא 123456"}' https://YOUR-APP.vercel.app/api/otp
+  ```
+
+  From a terminal, `npm run order -- login ramilevy` asks for the code on the
+  keyboard instead.
 
   The report goes to `DIGEST_TO` through Resend, like the list emails.
 
@@ -291,14 +342,15 @@ order on the supermarket's site. Nothing is ordered by the app itself.
   npm run order -- providers            # what's configured
   npm run order -- search tivtaam "חלב 3%"
   npm run order -- delivery tivtaam     # which branch serves the address
-  npm run order -- login tivtaam        # try the account
+  npm run order -- login tivtaam        # try the account (an SMS-code chain asks for the code here)
   npm run order -- start                # a full run from this machine
   ```
 
 - *Adding a chain:* one file in `lib/providers/` exporting `{id, name, site,
   cartUrl, resolveDelivery, search, login, setCart}` (the shape is documented
-  in `tivtaam.js`), one entry in `lib/providers/index.js`, fixtures and tests
-  in `test/`, and its env vars above.
+  in `selfpoint.js`; `login(creds, delivery, {otp})` gets `otp.wait()` for an
+  SMS code), one entry in `lib/providers/index.js`, fixtures and tests in
+  `test/`, and its row in the table above.
 
 **9. Share**
 

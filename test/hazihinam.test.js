@@ -32,7 +32,6 @@ test('hazihinam: search takes an anonymous token and maps items (weighable → k
 test('hazihinam: a guest cart is filled item by item and priced from the cart and its summary', async () => {
   const guest = await hazihinam.login({ user: '', pass: '' }, null, { fetchFn: stub([['general/init', init]]) });
   assert.deepEqual([guest.guest, guest.anonToken, guest.note], [true, 'ANON', GUEST_NOTE]);
-  await assert.rejects(hazihinam.login({ user: 'a', pass: 'b' }), e => e.code === 'not_implemented');
 
   const added = [];
   const calls = [];
@@ -54,4 +53,40 @@ test('hazihinam: a guest cart is filled item by item and priced from the cart an
   assert.deepEqual([cart.subtotal, cart.deliveryFee, cart.total, cart.minOrder], [33.35, 35.9, 69.25, 499.9]);
   assert.deepEqual(cart.lines.map(l => [l.productId, l.qty, l.unitPrice, l.lineTotal, l.inStock]), [['330382', 2, 14.7, 29.4, true], ['277890', 0.5, 7.9, 3.95, true], ['999', 1, null, null, false]]);
   assert.equal(cart.lines[2].note, 'פריט לא קיים');
+});
+
+test('hazihinam: an account signs in at proxy/Login, is checked on user/info, and its own cart is emptied then filled', async () => {
+  const resp = (status, body) => ({ ok: status < 400, status, text: async () => JSON.stringify(body) });
+  const calls = [];
+  const site = (loginAnswer, info) => async (url, init) => {
+    const u = String(url);
+    calls.push({ url: u, init });
+    if (u.includes('general/init')) return resp(200, init_);
+    if (u.endsWith('/proxy/Login')) return typeof loginAnswer === 'function' ? loginAnswer(init) : loginAnswer;
+    if (u.includes('user/info')) return resp(200, { IsOK: true, Results: info });
+    if (u.includes('item/removeItemsInCart')) return init.method === 'DELETE' && init.headers.authorization === 'Bearer ACC' ? resp(200, { IsOK: true, Results: {} }) : resp(403, {});
+    if (u.includes('item/addItemToCart')) return init.headers.authorization === 'Bearer ACC' ? resp(200, { IsOK: true, Results: {} }) : resp(403, {});
+    if (u.includes('item/getItemsInCart')) return resp(200, { IsOK: true, Results: { CartItemsCount: 1, CartItems: { Items: [{ Id: 330382, Name: 'חלב 3% בקרטון', Price_NET: 14.7, IsInStock: true, Cart: { Quantity: 2, ItemQuantityType: 1 } }] } } });
+    if (u.includes('order/cartSummary')) return resp(200, { IsOK: true, Results: { CartSummary: { Price_NET_TOTAL: 29.4, Price_Shipping: 35.9, Price_Order_Total: 65.3, Minimum_Cart_Price_NET: 499.9 } } });
+    return resp(404, {});
+  };
+  const init_ = init;
+  const rejected = resp(400, { error: 'אחד הפרטים שהכנסתם שגוי. בדקו שלא טעיתם בהקלדה' });
+  await assert.rejects(hazihinam.login({ user: 'me@x.il', pass: 'wrong' }, null, { fetchFn: site(rejected, { UserInfo: null }) }), /נדחתה: אחד הפרטים/);
+  await assert.rejects(hazihinam.login({ user: 'me@x.il', pass: 'x' }, null, { fetchFn: site(resp(200, { access_token: 'ACC' }), { UserInfo: null, IsCart: false }) }), e => e.code === 'login_shape');
+
+  calls.length = 0;
+  const fetchFn = site(i => { const b = JSON.parse(i.body); return b.userName === 'me@x.il' && b.password === 'right' && b.grant_type === 'password' && b.client_id === 1 && b.captchaToken === '' ? resp(200, { access_token: 'ACC', expires_in: 172800 }) : rejected; },
+                       { UserInfo: { Id: 7, FirstName: 'א' }, IsCart: true, IsAnonymousCart: false });
+  const s = await hazihinam.login({ user: 'me@x.il', pass: 'right' }, { branchName: 'חצי חינם אונליין' }, { fetchFn });
+  assert.deepEqual([s.guest, s.token, s.anonToken, s.userId, s.hadCart, s.note], [false, 'ACC', null, 7, true, '']);
+  const login = calls.find(c => c.url.endsWith('/proxy/Login'));
+  assert.equal(login.init.headers['content-type'], 'application/json; charset=utf-8');
+  assert.equal(login.init.headers.authorization, 'Bearer ANON', 'the anonymous token accompanies the login, as in the browser');
+
+  const cart = await hazihinam.setCart(s, [{ productId: '330382', name: 'חלב 3% בקרטון', qty: 2, soldBy: 'unit', meta: {} }], { fetchFn });
+  const order = calls.filter(c => /removeItemsInCart|addItemToCart|getItemsInCart|cartSummary/.test(c.url)).map(c => c.url.split('/api/')[1].split('?')[0]);
+  assert.deepEqual(order, ['item/removeItemsInCart', 'item/addItemToCart', 'item/getItemsInCart', 'order/cartSummary']);
+  assert.deepEqual([cart.subtotal, cart.deliveryFee, cart.total, cart.minOrder, cart.raw.guest, cart.note, cart.cartUrl], [29.4, 35.9, 65.3, 499.9, false, '', 'https://shop.hazi-hinam.co.il/checkout/cart']);
+  assert.deepEqual(cart.lines.map(l => [l.productId, l.qty, l.lineTotal, l.inStock]), [['330382', 2, 29.4, true]]);
 });

@@ -18,9 +18,9 @@ function fakeProvider(id, opts = {}) {
     calls,
     async resolveDelivery(address) { calls.push(['delivery', address]); return { branchId: '1', branchName: 'סניף בדיקה', areaId: 'a', deliveryFee: 20 }; },
     async search(q) { calls.push(['search', q]); return (opts.catalog || {})[q] || []; },
-    async login(creds, delivery) {
-      calls.push(['login', creds, delivery]);
-      if (opts.loginError) throw opts.loginError;
+    async login(creds, delivery, extra) {
+      calls.push(['login', creds, delivery, extra]);
+      if (opts.loginError && (!opts.loginErrorOnlyWithCreds || creds.user)) throw opts.loginError;
       return { token: 't', userId: 1, branchId: delivery.branchId };
     },
     async setCart(session, lines) {
@@ -128,8 +128,12 @@ test('a provider that fails or needs 2FA does not stop the others; external prov
     const bad = fakeProvider('fake', { loginError: new Error('wrong password') });
     const far = fakeProvider('far');
     const sms = fakeProvider('sms', { loginError: otp });
+    // A chain with a guest mode whose sign-in stops at a captcha prices the list as a guest instead.
+    const soft = fakeProvider('soft', { loginError: Object.assign(new Error('captcha'), { code: 'captcha' }), loginErrorOnlyWithCreds: true });
+    soft.guest = true;
+    await pin(sql, 'soft', 'milk', 'm3');
     const reports = [];
-    const r = createRunner({ sql, providers: { fake: bad, far, sms }, env: { ...env, PROVIDER_SMS_USER: 'u', PROVIDER_SMS_PASS: 'p' },
+    const r = createRunner({ sql, providers: { fake: bad, far, sms, soft }, env: { ...env, PROVIDER_SMS_USER: 'u', PROVIDER_SMS_PASS: 'p', PROVIDER_SOFT_USER: 'u', PROVIDER_SOFT_PASS: 'p' },
                              report: async d => { reports.push(d); return { ok: true }; }, log: { error() {} } });
     const { id } = await r.startRun();
     assert.deepEqual(await r.continueRun(id, { runner: 'vercel' }), { ok: true, finished: false }, 'the external provider is still pending');
@@ -137,6 +141,11 @@ test('a provider that fails or needs 2FA does not stop the others; external prov
     const st = Object.fromEntries(d.providers.map(p => [p.provider, p]));
     assert.equal(st.fake.status, 'failed'); assert.match(st.fake.error, /wrong password/);
     assert.equal(st.sms.status, 'skipped'); assert.match(st.sms.error, /SMS/);
+    assert.equal(st.soft.status, 'done'); assert.match(st.soft.error, /ההתחברות לחשבון לא הושלמה: captcha/);
+    const softLogins = soft.calls.filter(c => c[0] === 'login');
+    assert.equal(softLogins.length, 2); assert.equal(softLogins[1][1].user, '', 'the second attempt is the guest one');
+    const otpArg = soft.calls.find(c => c[0] === 'login')[3];
+    assert.equal(typeof otpArg?.otp?.wait, 'function', 'login gets the otp helper');
     assert.equal(st.far.status, 'pending'); assert.equal(st.far.runner, 'external');
     assert.equal(d.run.status, 'running');
     assert.equal(reports.length, 0);
