@@ -36,7 +36,7 @@ lib/inventory/      catalog.js (LEVELS, CATEGORIES, cleanName), quantities.js (c
 lib/ordering/       run.js (the runner, dependency-injected), report.js (the email), pick.js + match.js
                     (auto-pick), otp.js (SMS relay), browser.js (the browser runner, CLI only, playwright-core)
 lib/providers/      one file per supermarket chain + index.js registry + http.js helper;
-                    platforms/ holds shared engines (selfpoint.js, pricefiles.js)
+                    platforms/ holds shared engines (selfpoint.js, pricefiles.js + laibcatalog.js)
 db/migrate.js       migration runner; db/migrations/NNNN_name.sql (plain SQL, idempotent)
 scripts/order.js    the runner from the command line (also the "external" runner)
 test/               node --test suite mirroring lib/ (test/<dir>/<module>.test.js); fixtures/ holds
@@ -210,8 +210,17 @@ docs/plans/         implementation plans, committed (see Conventions)
   memory for 6 h. Keshet Teamim's own shop is SelfPoint retailer 1219 behind a Cloudflare
   challenge (every path, `/branches` and `/sessions` alike); with an account the provider becomes
   that shop (`forMode`) and needs `RUNNER=external`. Product ids differ between its two sources
-  (barcode vs SelfPoint id), so pins don't carry over. Victory's shop likewise (retailer id
-  unknown) — see the note below.
+  (barcode vs SelfPoint id), so pins don't carry over.
+- **Victory** (`victory`): the same two-source arrangement as Keshet Teamim. Guest = price files
+  from Nibit's portal `https://laibcatalog.co.il` (`platforms/laibcatalog.js`, a `source` for
+  `createPriceFilesProvider`; chain 7290696200003). Its JSON API: `GET /webapi/api/getbranches?edi=`
+  → `[{number,name}]` (70 branches, names only — `CITY_HINTS` in victory.js maps the ones without
+  a city), `GET /webapi/api/getfiles?edi=` → `[{fileName,fileType,fileDate}]`, file at
+  `/webapi/<chain>/<fileName>`. On 2026-09-27 00:20 getfiles answered `[]` for every chain on the
+  portal, so the listing/file shapes come from the OpenIsraeliSupermarkets scraper, unverified here;
+  an empty listing is reported as such. Account = SelfPoint retailer 1470 (from community notes);
+  the shop answers Cloudflare "Attention Required" 403 even to curl from a home IP in Israel, so
+  only `RUNNER=browser` (or `external`) can reach it.
 - **Bot protection.** Some sites answer servers with a challenge page. `jsonFetch` detects it
   (`code: 'blocked'`) and the run reports it; the app never spoofs TLS fingerprints or uses
   stealth automation to get past it (declined 2026-09-26). The legitimate route for such a chain

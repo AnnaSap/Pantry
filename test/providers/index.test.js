@@ -7,19 +7,19 @@ import keshetteamim, { shop as keshetShop, files as keshetFiles } from '../../li
 import osherad from '../../lib/providers/osherad.js';
 
 test('registry: ids, enablement from env, runner placement', () => {
-  assert.deepEqual(Object.keys(PROVIDERS).sort(), ['hazihinam', 'keshetteamim', 'osherad', 'ramilevy', 'shufersal', 'tivtaam', 'yochananof']);
+  assert.deepEqual(Object.keys(PROVIDERS).sort(), ['hazihinam', 'keshetteamim', 'osherad', 'ramilevy', 'shufersal', 'tivtaam', 'victory', 'yochananof']);
   assert.equal(providerById('nope'), null);
   const env = { PROVIDER_TIVTAAM_USER: 'u', PROVIDER_TIVTAAM_PASS: 'p', PROVIDER_RAMILEVY_USER: 'x' };
   assert.equal(isEnabled(tivtaam, env), true);
   assert.equal(modeFor(tivtaam, env), 'account');
   assert.equal(modeFor(ramilevy, env), 'guest', 'an account needs both user and pass; without, guest');
-  assert.deepEqual(enabledProviders(env).map(p => p.id), ['tivtaam', 'ramilevy', 'shufersal', 'yochananof', 'hazihinam', 'keshetteamim', 'osherad']);
+  assert.deepEqual(enabledProviders(env).map(p => p.id), ['tivtaam', 'ramilevy', 'shufersal', 'yochananof', 'hazihinam', 'keshetteamim', 'victory', 'osherad']);
   assert.deepEqual(credsFor(tivtaam, env), { user: 'u', pass: 'p', token: '', phone: '' });
   assert.equal(runnerFor(tivtaam, env), 'vercel');
   assert.equal(runnerFor(tivtaam, { ...env, PROVIDER_TIVTAAM_RUNNER: 'External' }), 'external');
   assert.deepEqual(providerSummary(env).find(p => p.id === 'tivtaam'), { id: 'tivtaam', name: 'טיב טעם', site: 'https://www.tivtaam.co.il', enabled: true, mode: 'account', runner: 'vercel', fulfillment: 'delivery' });
   // Without credentials Tiv Taam still prices the list as a guest; Rami Levy can't.
-  assert.deepEqual(providerSummary({}).map(p => [p.id, p.mode, p.enabled]), [['tivtaam', 'guest', true], ['ramilevy', 'guest', true], ['shufersal', 'guest', true], ['yochananof', 'guest', true], ['hazihinam', 'guest', true], ['keshetteamim', 'guest', true], ['osherad', 'guest', true]]);
+  assert.deepEqual(providerSummary({}).map(p => [p.id, p.mode, p.enabled]), [['tivtaam', 'guest', true], ['ramilevy', 'guest', true], ['shufersal', 'guest', true], ['yochananof', 'guest', true], ['hazihinam', 'guest', true], ['keshetteamim', 'guest', true], ['victory', 'guest', true], ['osherad', 'guest', true]]);
   assert.equal(modeFor(tivtaam, { PROVIDER_TIVTAAM_GUEST: '0' }), 'off');
   // Osher Ad has nothing to sign in to; Keshet Teamim becomes its SelfPoint shop with an account.
   assert.equal(modeFor(osherad, { PROVIDER_OSHERAD_USER: 'u', PROVIDER_OSHERAD_PASS: 'p' }), 'guest');
@@ -47,7 +47,7 @@ test('registry: ids, enablement from env, runner placement', () => {
 test('fulfillment: Yochananof is pick-up only, Osher Ad has no online orders, the rest deliver', () => {
   assert.deepEqual(Object.fromEntries(providerSummary({}).map(p => [p.id, p.fulfillment])), {
     tivtaam: 'delivery', ramilevy: 'delivery', shufersal: 'delivery', yochananof: 'pickup',
-    hazihinam: 'delivery', keshetteamim: 'delivery', osherad: 'store',
+    hazihinam: 'delivery', keshetteamim: 'delivery', victory: 'delivery', osherad: 'store',
   });
   assert.equal(fulfillmentOf(providerById('osherad', {})), 'store');
   const p = { ...PROVIDERS.tivtaam, fulfillment: 'drone' };
