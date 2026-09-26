@@ -1,5 +1,5 @@
-import { sql } from '../lib/pantry.js';
-import { storeCode, otpConfigured } from '../lib/otp.js';
+import { sql } from '../lib/core/db.js';
+import { storeCode, otpConfigured } from '../lib/ordering/otp.js';
 
 // Where the household's phone forwards verification SMSes.
 //   POST /api/otp   Authorization: Bearer <OTP_SECRET>

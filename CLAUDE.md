@@ -13,30 +13,34 @@ Owner: Ilya. Read `README.md` for the user-facing story; this file is the facts 
   designed to be resumable because of this cap.
 - **Supabase**: Postgres reached directly with `postgres.js` through the Supavisor transaction
   pooler (`POSTGRES_URL`, `prepare: false`). Supabase **Auth** only verifies sign-ins
-  (`authorize()` in `lib/pantry.js`); PostgREST and RLS are not used, so the "RLS disabled"
+  (`authorize()` in `lib/core/auth.js`); PostgREST and RLS are not used, so the "RLS disabled"
   warning is expected. Sign-ups are disabled in the Supabase project; the user list is the household.
-- **Resend** sends every email (`lib/mail.js`): the list digests and the order report.
+- **Resend** sends every email (`lib/core/mail.js`): the list digests and the order report.
 - Node 22 locally (`--env-file-if-exists=.env.local` in npm scripts). `.env.local` is git-ignored;
   get it with `vercel env pull .env.local`.
 
 ## Layout
 
 ```
-api/state.js        GET state / POST mutations (items, thresholds, unit weight)
-api/digest.js       list emails (button + weekly cron)
+api/state.js        GET state / POST mutations — thin: auth, parse, map lib/inventory onto HTTP
+api/digest.js       list emails (button + weekly cron): who may ask, once-a-day claim, send
 api/order.js        ordering runs: start / continue / cancel / list / detail
 api/products.js     pin screen: provider catalog search, pin / unpin
 api/otp.js          the phone posts verification SMSes here (OTP_SECRET bearer)
-lib/pantry.js       sql, authorize, categories, shoppingList
-lib/otp.js          extractCode / storeCode / waitForCode over otp_codes
-lib/providers/      one file per supermarket chain + index.js registry (+ http.js helper)
-lib/ordering/       run.js (the runner, dependency-injected) and report.js (the email)
-lib/browser.js      the browser runner: fetch inside a signed-in Chrome tab (CLI only, playwright-core)
-lib/weights.js      units → kg for produce, default unit weights
-lib/delivery.js     DELIVERY_* env vars → address
+lib/core/           db.js (sql, uid), auth.js (authorize), mail.js (Resend), delivery.js (DELIVERY_* → address)
+lib/names.js        normalizeName, tokenize, nameTier — shared by inventory and ordering
+lib/inventory/      catalog.js (LEVELS, CATEGORIES, cleanName), quantities.js (counts, buy, thresholds),
+                    items.js (readState, add / re-file / weigh / drop), seed.js (the default list),
+                    lists.js (orderList), consume.js (after cooking),
+                    weights.js (unit weights, units → kg), digest.js (list email body + query)
+lib/ordering/       run.js (the runner, dependency-injected), report.js (the email), pick.js + match.js
+                    (auto-pick), otp.js (SMS relay), browser.js (the browser runner, CLI only, playwright-core)
+lib/providers/      one file per supermarket chain + index.js registry + http.js helper;
+                    platforms/ holds shared engines (selfpoint.js, pricefiles.js)
 db/migrate.js       migration runner; db/migrations/NNNN_name.sql (plain SQL, idempotent)
 scripts/order.js    the runner from the command line (also the "external" runner)
-test/               node --test suite; fixtures/ holds recorded provider responses
+test/               node --test suite mirroring lib/ (test/<dir>/<module>.test.js); fixtures/ holds
+                    recorded provider responses, helpers/ the test DB and a fetch stub
 docs/plans/         implementation plans, committed (see Conventions)
 ```
 
@@ -44,8 +48,9 @@ docs/plans/         implementation plans, committed (see Conventions)
 
 - **Plans live in the repo.** Before a feature, write `docs/plans/YYYY-MM-DD-<slug>.md` and keep
   it current while the design changes; it is committed with the feature.
-- **Tests.** `npm test` runs `node --test test/*.test.js`. Every new `lib/` module ships with
-  tests. Tests that need a database run only when `TEST_POSTGRES_URL` is set (a throwaway DB;
+- **Tests.** `npm test` runs `node --test "test/**/*.test.js"`. Every new `lib/` module ships with
+  tests at the mirrored path (`lib/inventory/items.js` → `test/inventory/items.test.js`).
+  Tests that need a database run only when `TEST_POSTGRES_URL` is set (a throwaway DB;
   each test drops the public schema) and are skipped otherwise:
   `docker run -d --rm --name pantry-test-pg -p 55432:5432 -e POSTGRES_PASSWORD=test -e POSTGRES_DB=pantry_test postgres:16-alpine`
   then `TEST_POSTGRES_URL=postgres://postgres:test@localhost:55432/pantry_test npm test`.
@@ -57,34 +62,36 @@ docs/plans/         implementation plans, committed (see Conventions)
 - **Items are products**, never categories ("תבלינים" is not an item; "מלח" is). Names are unique
   ignoring case and spacing. The pantry counts **units**; weight is a per-item `unit_weight_g`
   used only when a pinned product is sold by weight.
-- **Quantities** (`lib/inventory.js`): "missing" is derived (`qty < min_qty`), never stored — no
+- **Quantities** (`lib/inventory/quantities.js`): "missing" is derived (`qty < min_qty`), never stored — no
   hand marks. The cart asks for `baseline_qty − qty`. Buying adds what came home (`purchase`,
   `purchaseMany`; a default row in a bulk buy applies only while the item is still on the list,
   an edited one always). Threshold/baseline edits are absolute values, refused with a Hebrew
   message when the baseline would end up under the threshold, and never touch `qty`; the
   database enforces `min_qty >= 1`, `baseline_qty >= min_qty`, `qty >= 0`.
-- **After cooking** (`lib/consume.js`): the check lists' search box filters both lists client-side;
+- **After cooking** (`lib/inventory/consume.js`): the check lists' search box filters both lists client-side;
   Enter sends the line to `POST /api/state {action:'consume', line}`, which parses
   "2 עגבניות, בצל, ביצים 3" server-side (`parseLine`, `findItem`: exact → starts-with → every
   word → contains, shortest name wins), takes the amounts off (never under zero) and answers
   `{…state, consumed:{applied, unmatched}}`; undo is `{action:'adjust', items:[{id, amount}]}`.
 - Hebrew for everything the household sees (UI, emails, error notes stored in the DB); English
   for code, comments and commits.
-- SQL lives in `lib/` and `api/`, provider HTTP calls only in `lib/providers/<id>.js`.
+- Domain rules and their SQL live in `lib/` (functions take `sql` first); `api/` handlers do auth,
+  parsing and status codes, plus the odd HTTP-bound query (the digest's once-a-day claim, the pin
+  screen). Provider HTTP calls only in `lib/providers/`.
 - Secrets only in env vars. Never log request bodies or credentials; provider errors are
   truncated to 500 chars before they are stored.
 
 ## Automatic ordering (v1)
 
 - Manual trigger. One run at a time (partial unique index on `order_runs`). A run snapshots
-  `orderList()` (lib/pantry.js): the shopping list (items under their threshold) plus, once
+  `orderList()` (lib/inventory/lists.js): the shopping list (items under their threshold) plus, once
   there is one, every item under its baseline (`topup: true`, bought up to the baseline); no
   missing item → no order. Then per enabled provider: login → build the cart from **pinned** products
   (`provider_products`) → read prices, delivery fee, totals → store per-item rows; when all
   providers are terminal the run is finalized and the report emailed once (`emailed_at` claim).
   No order is placed; the cart link is where the household approves it by hand.
 - Matching: a hand pin (`provider_products.auto = false`) always wins. Otherwise the run searches
-  the chain and takes the **cheapest fit** (`lib/match.js`: every word of the item's name as a
+  the chain and takes the **cheapest fit** (`lib/ordering/match.js`: every word of the item's name as a
   whole word; a name that is / starts with the query beats one that contains it; the chain's
   department must agree with the pantry category when any candidate's does; then price), saves
   it as an `auto` pin and refreshes it every run. `ORDER_AUTO_PICK=0` restores pin-only runs.
@@ -110,7 +117,7 @@ docs/plans/         implementation plans, committed (see Conventions)
   `fulfillmentOf(p)`, sent to the app in `providerSummary`, used for the fee label and the
   cart link text in the app and the report.
 - `login(creds, delivery, { otp, fetchFn })`: `creds` = `{user, pass, phone, token}`;
-  `otp.wait(since)` (lib/otp.js) resolves to the code the phone relayed after `since`, or null after
+  `otp.wait(since)` (lib/ordering/otp.js) resolves to the code the phone relayed after `since`, or null after
   two minutes, and keeps the run heartbeat alive; `otp.configured` says whether OTP_SECRET is set.
   A login error with code `needs_2fa` / `not_implemented` / `captcha` / `token_expired` makes the
   runner fall back to the chain's guest mode (note stored in `order_run_providers.error`); without a
@@ -119,7 +126,7 @@ docs/plans/         implementation plans, committed (see Conventions)
   calls in the browser. The app sends the field empty and relays the site's answer; it never solves
   or spoofs a captcha (same stance as bot protection). Rami Levy is known to insist (422) → the
   token hand-over is the way in there.
-- **Browser runner** (`lib/browser.js`, `PROVIDER_<ID>_RUNNER=browser`): the chain is built from
+- **Browser runner** (`lib/ordering/browser.js`, `PROVIDER_<ID>_RUNNER=browser`): the chain is built from
   the CLI through a visible Chrome (persistent profile `~/.pantry/browser`) the household signed
   in to by hand. `pageFetch(page)` is a `fetchFn` running `fetch()` in the chain's tab (default
   credentials — `include` breaks CORS on api.yochananof.co.il), `withFetch` (providers/index.js) binds it into every
@@ -128,7 +135,7 @@ docs/plans/         implementation plans, committed (see Conventions)
   Rami Levy from `localStorage.ramilevy.authuser.user.token`, Shufersal and Hatzi Hinam are
   cookie sessions (`/my-account`; `user/info`, calls sent without a bearer). A runner-`browser`
   chain is in account mode with no credentials. Signed out → the CLI waits for Enter, else
-  `skipped`. Only `scripts/` imports lib/browser.js, so it stays out of the Vercel bundle.
+  `skipped`. Only `scripts/` imports lib/ordering/browser.js, so it stays out of the Vercel bundle.
   Same stance as below: no stealth, no captcha solving; Keshet Teamim's Cloudflare blocked the
   automated Chrome after a few visits on 2026-09-26 (reported as `blocked`). Errors from a browser
   chain go through `explainBrowserError(e, p, step)` → one Hebrew line (blocked / page timeout /
@@ -194,7 +201,7 @@ docs/plans/         implementation plans, committed (see Conventions)
   under /api, body not wrapped) `{grant_type:"password", userName, password, captchaToken, client_id:1}`
   → `{access_token}` | 400 `{error}`; the same bearer mechanism. Cart page `/checkout/cart`.
 - **Keshet Teamim** (`keshetteamim`, guest) and **Osher Ad** (`osherad`): priced from the price-transparency
-  portal `https://url.publishedprices.co.il` (`lib/providers/pricefiles.js`; usernames `keshet`
+  portal `https://url.publishedprices.co.il` (`lib/providers/platforms/pricefiles.js`; usernames `keshet`
   and `osherad`, no password; chains 7290785400000 and 7290103152017). Login page → `csrftoken`
   meta + cookie, `POST /login/user`, `POST /file/json/dir` (DataTables params), `GET /file/d/<name>`.
   `Stores…xml` is UTF-16; `PriceFull…gz` is UTF-8 with a BOM, ~0.5–1 MB gz per store, cached in
@@ -211,5 +218,5 @@ docs/plans/         implementation plans, committed (see Conventions)
   enabled chain once from the server, so production reachability is visible without a run.
   `vercel.json` pins functions to `fra1` (closest region to Israel).
 - Adding a chain: create `lib/providers/<id>.js` exporting `{id, name, site, cartUrl,
-  resolveDelivery, search, login, setCart}` (shape in tivtaam.js), add it to the list in
+  resolveDelivery, search, login, setCart}` (shape in platforms/selfpoint.js), add it to the list in
   `lib/providers/index.js`, add fixtures + tests, document its env vars in README.

@@ -8,15 +8,18 @@ api/state.js      the app's endpoint: GET reads state, POST mutates it
 api/digest.js     emails a list: on demand from the app, weekly from Vercel Cron
 api/order.js      automatic ordering: starts a run, reports its progress and results
 api/products.js   the pin screen: search a supermarket's catalog, pin a product to an item
-lib/pantry.js     shared: the database connection, auth check and the category list
-lib/providers/    one file per supermarket chain + the registry
-lib/otp.js        SMS verification codes relayed from the household phone (Rami Levy sign-in)
-api/otp.js        where the phone posts them
-lib/ordering/     the run itself and the report email
-lib/weights.js    units → kg for produce, with default unit weights
+api/otp.js        where the household phone posts SMS verification codes
+lib/core/         the database connection, the sign-in check, email, the delivery address
+lib/inventory/    the pantry: categories, items, quantities, "after cooking", unit weights,
+                  the default list and the list emails
+lib/ordering/     the run, product matching, the report email, the SMS-code relay and
+                  the browser runner
+lib/providers/    one file per supermarket chain + the registry; platforms/ holds the
+                  engines several chains share (SelfPoint, price-transparency files)
+lib/names.js      how product names are compared (shared by inventory and ordering)
 db/migrations/    the schema, one numbered SQL file per change; db/migrate.js applies them
 scripts/order.js  the ordering runner from the command line
-test/             `npm test`
+test/             `npm test`; mirrors lib/ (test/inventory/items.test.js ↔ lib/inventory/items.js)
 docs/plans/       implementation plans (committed with their features)
 vercel.json       the weekly cron schedule and the ordering function's time limit
 .env.example      every environment variable the app reads, with comments
@@ -29,7 +32,7 @@ vercel.json       the weekly cron schedule and the ordering function's time limi
 | מקרר ומקפיא | every day | ירקות ופירות · חלבי וביצים · בשרי / דגים · קפואים |
 | ארון | Tuesdays | אוכל · טואלטיקה · מוצרים לבית (נייר וחומרי ניקוי) |
 
-Categories are defined once, in `lib/pantry.js`; the browser receives them with
+Categories are defined once, in `lib/inventory/catalog.js`; the browser receives them with
 the state. To rename, reorder or add one, edit that array and redeploy. Each
 category belongs to one list, so changing an item's category in edit mode is
 also how you move it between the fridge and cupboard lists.
@@ -349,7 +352,7 @@ order on the supermarket's site. Nothing is ordered by the app itself.
   automatic choice.
   Products sold by weight need to know how much one pantry unit weighs — the
   app asks when you pin one, prefilled from a table of average weights
-  (`lib/weights.js`) or the chain's own figure; edit mode has it too. The
+  (`lib/inventory/weights.js`) or the chain's own figure; edit mode has it too. The
   pantry keeps counting units; the cart shows kilograms.
 
 - *What goes in.* A run is triggered by the shopping list (items under their
@@ -378,9 +381,9 @@ order on the supermarket's site. Nothing is ordered by the app itself.
 
 - *Adding a chain:* one file in `lib/providers/` exporting `{id, name, site,
   cartUrl, resolveDelivery, search, login, setCart}` (the shape is documented
-  in `selfpoint.js`; `login(creds, delivery, {otp})` gets `otp.wait()` for an
-  SMS code), one entry in `lib/providers/index.js`, fixtures and tests in
-  `test/`, and its row in the table above.
+  in `platforms/selfpoint.js`; `login(creds, delivery, {otp})` gets `otp.wait()` for an
+  SMS code), one entry in `lib/providers/index.js`, fixtures in `test/fixtures/`, tests
+  in `test/providers/`, and its row in the table above.
 
 **9. Share**
 
