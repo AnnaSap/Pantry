@@ -1,0 +1,240 @@
+{
+ "total": 169,
+ "products": [
+  {
+   "id": 1985513,
+   "names": {
+    "1": {
+     "short": "עגבניות",
+     "long": "עגבניות"
+    },
+    "2": {
+     "short": "עגבניות",
+     "long": "עגבניות"
+    },
+    "4": {
+     "short": "עגבניות",
+     "long": "עגבניות"
+    }
+   },
+   "branch": {
+    "id": 937,
+    "isForSaleExternal": true,
+    "taxAmount": 0,
+    "regularPrice": 8.9,
+    "isEbtEligible": false,
+    "isEbtCashEligible": false,
+    "isActive": true,
+    "markupPercentage": 0,
+    "isOutOfStock": false,
+    "isVisible": true,
+    "countryOfOrigin": {
+     "1": "ישראל/ירדן"
+    },
+    "missingCounter": 0,
+    "isProductPickedByRobot": false,
+    "isFamilyPickedByRobot": false,
+    "isForSaleOnline": null,
+    "branchProductId": 7233485,
+    "sellDateVisibleUntil": "2026-10-20T00:00:00.000Z",
+    "aisleId": 5524,
+    "aisleName": "פירות וירקות",
+    "aisleSort": 28
+   },
+   "isWeighable": true,
+   "soldBy": null,
+   "unitResolution": 0.5,
+   "unitOfMeasure": null,
+   "weight": 0.15,
+   "numberOfItems": 1,
+   "barcode": null,
+   "image": {
+    "url": "https://d226b0iufwcjmj.cloudfront.net/product-images/1062/1985513/11212135/{{size}}.{{extension||'jpg'}}"
+   },
+   "productId": 1060165,
+   "retailerId": 1062,
+   "family": {
+    "id": 3910,
+    "names": {
+     "1": {
+      "name": "עגבניות"
+     },
+     "2": {
+      "name": "Tomatoes"
+     },
+     "4": {
+      "name": "Помидоры"
+     }
+    }
+   }
+  },
+  {
+   "id": 9635720,
+   "names": {
+    "1": {
+     "short": "עגבניות שרי",
+     "long": "עגבניות שרי"
+    },
+    "2": {
+     "short": "עגבניות שרי",
+     "long": "עגבניות שרי"
+    },
+    "4": {
+     "short": "עגבניות שרי",
+     "long": "עגבניות שרי"
+    }
+   },
+   "branch": {
+    "id": 937,
+    "isForSaleExternal": true,
+    "taxAmount": 0,
+    "regularPrice": 29.9,
+    "isEbtEligible": false,
+    "isEbtCashEligible": false,
+    "isActive": true,
+    "markupPercentage": 0,
+    "isOutOfStock": false,
+    "isVisible": true,
+    "countryOfOrigin": {
+     "1": "ישראל"
+    },
+    "missingCounter": 0,
+    "isProductPickedByRobot": false,
+    "isFamilyPickedByRobot": false,
+    "isForSaleOnline": null,
+    "branchProductId": 16767761,
+    "sellDateVisibleUntil": "2026-10-20T00:00:00.000Z",
+    "aisleId": 5524,
+    "aisleName": "פירות וירקות",
+    "aisleSort": 28
+   },
+   "isWeighable": true,
+   "soldBy": null,
+   "unitResolution": 0.5,
+   "unitOfMeasure": null,
+   "weight": 1.2,
+   "numberOfItems": 1,
+   "barcode": null,
+   "image": {
+    "url": "https://d226b0iufwcjmj.cloudfront.net/product-images/1062/9635720/13153526/{{size}}.{{extension||'jpg'}}"
+   },
+   "productId": 3829706,
+   "retailerId": 1062,
+   "family": {
+    "id": 3910,
+    "names": {
+     "1": {
+      "name": "עגבניות"
+     },
+     "2": {
+      "name": "Tomatoes"
+     },
+     "4": {
+      "name": "Помидоры"
+     }
+    }
+   }
+  },
+  {
+   "id": 8762135,
+   "names": {
+    "1": {
+     "short": "עגבניות שרי",
+     "long": "עגבניות שרי"
+    },
+    "2": {
+     "short": "עגבניות שרי",
+     "long": "עגבניות שרי"
+    }
+   },
+   "branch": {
+    "id": 937,
+    "isForSaleExternal": false,
+    "taxAmount": 0,
+    "regularPrice": 12.9,
+    "isEbtEligible": false,
+    "isEbtCashEligible": false,
+    "isActive": true,
+    "markupPercentage": 0,
+    "isOutOfStock": false,
+    "isVisible": true,
+    "missingCounter": 0,
+    "isProductPickedByRobot": false,
+    "isFamilyPickedByRobot": false,
+    "isForSaleOnline": true,
+    "branchProductId": 15161286,
+    "aisleId": 5524,
+    "aisleName": "פירות וירקות",
+    "aisleSort": 28
+   },
+   "isWeighable": false,
+   "soldBy": null,
+   "unitResolution": 0.5,
+   "unitOfMeasure": null,
+   "weight": null,
+   "numberOfItems": 1,
+   "barcode": null,
+   "image": {
+    "url": "https://d226b0iufwcjmj.cloudfront.net/product-images/global/3560816/3440213/{{size}}.{{extension||'jpg'}}"
+   },
+   "productId": 3560816,
+   "retailerId": 1062,
+   "family": {
+    "id": 3910,
+    "names": {
+     "1": {
+      "name": "עגבניות"
+     },
+     "2": {
+      "name": "Tomatoes"
+     },
+     "4": {
+      "name": "Помидоры"
+     }
+    }
+   }
+  },
+  {
+   "id": 14790313,
+   "names": {
+    "1": {
+     "short": "עגבניות במיץ עגבניות",
+     "long": "עגבניות במיץ עגבניות 650 גר"
+    },
+    "2": {
+     "short": "עגבניות במיץ עגבניות",
+     "long": "עגבניות במיץ עגבניות"
+    }
+   },
+   "branch": {
+    "id": 937,
+    "isForSaleExternal": true,
+    "taxAmount": 0.18,
+    "regularPrice": 10.25,
+    "isEbtEligible": false,
+    "isEbtCashEligible": false,
+    "isActive": true,
+    "markupPercentage": 0,
+    "isOutOfStock": false,
+    "isVisible": true,
+    "aisleSide": " ",
+    "missingCounter": 0,
+    "isProductPickedByRobot": false,
+    "isFamilyPickedByRobot": false,
+    "isForSaleOnline": null,
+    "branchProductId": 29512829
+   },
+   "isWeighable": false,
+   "soldBy": null,
+   "unitResolution": 1,
+   "unitOfMeasure": null,
+   "weight": null,
+   "numberOfItems": 1,
+   "barcode": null,
+   "image": null,
+   "productId": 501075,
+   "retailerId": 1062,
+   "family": null
+  }
+ ]
+}

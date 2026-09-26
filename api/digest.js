@@ -1,13 +1,11 @@
 import { sql, LEVELS, CATEGORIES, authConfigured, authorize } from '../lib/pantry.js';
+import { esc, sendMail, mailConfigured, appUrl } from '../lib/mail.js';
 
 // Two callers:
 //   GET  from Vercel Cron (vercel.json), carrying CRON_SECRET — the weekly
 //        cupboard email.
 //   POST from the app's "send to email" button, carrying the visitor's
 //        Supabase session — whichever list they're looking at, on demand.
-
-const esc = s => String(s).replace(/[&<>"']/g, c =>
-  ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 
 const unit = i => (i.unit ? ' ' + i.unit : '');
 // On a check list: what's there against the baseline, and the threshold.
@@ -97,8 +95,7 @@ export default async function handler(req, res) {
   }
   if (!['daily', 'weekly', 'cart'].includes(level)) return res.status(400).json({ error: 'unknown level' });
 
-  const to = (process.env.DIGEST_TO || '').split(',').map(s => s.trim()).filter(Boolean);
-  if (!process.env.POSTGRES_URL || !process.env.RESEND_API_KEY || !to.length) {
+  if (!process.env.POSTGRES_URL || !mailConfigured()) {
     return res.status(503).json({ error: 'POSTGRES_URL, RESEND_API_KEY and DIGEST_TO must be set' });
   }
 
@@ -117,23 +114,9 @@ export default async function handler(req, res) {
                             order by sort_order, name`;
     const [{ count }] = await sql`select count(*)::int as count from items where missing`;
 
-    const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-    const mail = compose(level, items, count, process.env.APP_URL || (host ? 'https://' + host : ''));
-
-    const sent = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        authorization: 'Bearer ' + process.env.RESEND_API_KEY,
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: process.env.DIGEST_FROM || 'Pantry <onboarding@resend.dev>',
-        to, ...mail,
-      }),
-    });
+    const sent = await sendMail(compose(level, items, count, appUrl()));
 
     if (!sent.ok) {
-      console.error('resend', sent.status, await sent.text());
       // Release the slot so a retry later today can still send.
       if (dedupe) {
         await sql`delete from digest_log where level = ${level}

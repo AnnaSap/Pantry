@@ -2,8 +2,14 @@
   "name": "pantry-baseline",
   "private": true,
   "type": "module",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "migrate": "node --env-file-if-exists=.env.local db/migrate.js",
+    "order": "node --env-file-if-exists=.env.local scripts/order.js"
+  },
   "dependencies": {
-    "postgres": "^3.4.5",
-    "@supabase/supabase-js": "^2.116.0"
+    "@supabase/supabase-js": "^2.116.0",
+    "@vercel/functions": "^3.9.9",
+    "postgres": "^3.4.5"
   }
 }

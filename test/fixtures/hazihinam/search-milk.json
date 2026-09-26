@@ -1,0 +1,115 @@
+{
+ "IsOK": true,
+ "Results": {
+  "Items": [
+   {
+    "Id": 5586,
+    "BarKod": "7290003029815",
+    "Name": "חלב יטבתה 3% מועשר בסידן ובויטמין D - בקבוק 2 ליטר",
+    "IsShakil": false,
+    "UnitSize": 2.0,
+    "UnitSizeDesc": "ליטר",
+    "PricePerUnit": 9.3,
+    "PricePerUnitDesc": "9.30 ₪ ל- 1 ליטר",
+    "Price_NET": 18.6,
+    "Price_Regular": 18.6,
+    "IsInStock": true,
+    "MidaKod": "ליטר",
+    "CategoryName": "מוצרי חלב וביצים",
+    "SubCategoryName": "חלב ומשקאות חלב",
+    "ItemQuantityTypes": {
+     "ConversionRate": 0.0,
+     "Types": [
+      {
+       "Type": 1,
+       "Interval": 1.0,
+       "ItemUnitTypeDesc": "",
+       "MaxQuantity": 100.0
+      }
+     ]
+    }
+   },
+   {
+    "Id": 330382,
+    "BarKod": "7290102398065",
+    "Name": "חלב 3% בקרטון",
+    "IsShakil": false,
+    "UnitSize": 2.0,
+    "UnitSizeDesc": "ליטר",
+    "PricePerUnit": 7.35,
+    "PricePerUnitDesc": "7.35 ₪ ל- 1 ליטר",
+    "Price_NET": 14.7,
+    "Price_Regular": 14.7,
+    "IsInStock": true,
+    "MidaKod": "ליטר",
+    "CategoryName": "מוצרי חלב וביצים",
+    "SubCategoryName": "חלב ומשקאות חלב",
+    "ItemQuantityTypes": {
+     "ConversionRate": 0.0,
+     "Types": [
+      {
+       "Type": 1,
+       "Interval": 1.0,
+       "ItemUnitTypeDesc": "",
+       "MaxQuantity": 100.0
+      }
+     ]
+    }
+   },
+   {
+    "Id": 465024,
+    "BarKod": "7290114311458",
+    "Name": "חלב מועשר 3% בקרטון",
+    "IsShakil": false,
+    "UnitSize": 1.0,
+    "UnitSizeDesc": "ליטר",
+    "PricePerUnit": 9.5,
+    "PricePerUnitDesc": "9.50 ₪ ל- 1 ליטר",
+    "Price_NET": 9.5,
+    "Price_Regular": 9.5,
+    "IsInStock": true,
+    "MidaKod": "ליטר",
+    "CategoryName": "מוצרי חלב וביצים",
+    "SubCategoryName": "חלב ומשקאות חלב",
+    "ItemQuantityTypes": {
+     "ConversionRate": 0.0,
+     "Types": [
+      {
+       "Type": 1,
+       "Interval": 1.0,
+       "ItemUnitTypeDesc": "",
+       "MaxQuantity": 100.0
+      }
+     ]
+    }
+   },
+   {
+    "Id": 942,
+    "BarKod": "7290000042503",
+    "Name": "חלב עמיד 3%",
+    "IsShakil": false,
+    "UnitSize": 1.0,
+    "UnitSizeDesc": "ליטר",
+    "PricePerUnit": 8.9,
+    "PricePerUnitDesc": "8.90 ₪ ל- 1 ליטר",
+    "Price_NET": 8.9,
+    "Price_Regular": 8.9,
+    "IsInStock": true,
+    "MidaKod": "ליטר",
+    "CategoryName": "מוצרי חלב וביצים",
+    "SubCategoryName": "חלב ומשקאות חלב עמידים",
+    "ItemQuantityTypes": {
+     "ConversionRate": 0.0,
+     "Types": [
+      {
+       "Type": 1,
+       "Interval": 1.0,
+       "ItemUnitTypeDesc": "",
+       "MaxQuantity": 100.0
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,201 @@
+{
+ "results": [
+  {
+   "code": "P_7296073440345",
+   "name": "עגבניות ארוזות",
+   "price": {
+    "currencyIso": "ILS",
+    "value": 6.9,
+    "priceType": "BUY",
+    "formattedValue": "6.90 ₪",
+    "minQuantity": null,
+    "maxQuantity": null
+   },
+   "sellingMethod": {
+    "code": "BY_PACKAGE",
+    "type": "SellingMethodEnum"
+   },
+   "stock": {
+    "stockLevelStatus": {
+     "code": "inStock",
+     "type": "StockLevelStatus"
+    }
+   },
+   "secondLevelCategory": "רשימות",
+   "unitDescription": "כ-4 יחידות",
+   "pricePerUnit": {
+    "currencyIso": "ILS",
+    "value": 8.9,
+    "priceType": "BUY",
+    "formattedValue": "8.90 ₪",
+    "minQuantity": null,
+    "maxQuantity": null
+   },
+   "unitForComparison": "ק\"ג",
+   "weightIncrement": 500.0,
+   "sku": "7296073440345",
+   "ean": null,
+   "brandName": "קטיף",
+   "purchasable": null
+  },
+  {
+   "code": "P_22",
+   "name": "עגבניה",
+   "price": {
+    "currencyIso": "ILS",
+    "value": 6.9,
+    "priceType": "BUY",
+    "formattedValue": "6.90 ₪",
+    "minQuantity": null,
+    "maxQuantity": null
+   },
+   "sellingMethod": {
+    "code": "BY_WEIGHT",
+    "type": "SellingMethodEnum"
+   },
+   "stock": {
+    "stockLevelStatus": {
+     "code": "inStock",
+     "type": "StockLevelStatus"
+    }
+   },
+   "secondLevelCategory": "רשימות",
+   "unitDescription": "מחיר לפי משקל",
+   "pricePerUnit": {
+    "currencyIso": "ILS",
+    "value": 8.9,
+    "priceType": "BUY",
+    "formattedValue": "8.90 ₪",
+    "minQuantity": null,
+    "maxQuantity": null
+   },
+   "unitForComparison": "ק\"ג",
+   "weightIncrement": 500.0,
+   "sku": "22",
+   "ean": null,
+   "brandName": "קטיף",
+   "purchasable": null
+  },
+  {
+   "code": "P_7296073440314",
+   "name": "עגבניה טרייה ארוזה",
+   "price": {
+    "currencyIso": "ILS",
+    "value": 6.9,
+    "priceType": "BUY",
+    "formattedValue": "6.90 ₪",
+    "minQuantity": null,
+    "maxQuantity": null
+   },
+   "sellingMethod": {
+    "code": "BY_PACKAGE",
+    "type": "SellingMethodEnum"
+   },
+   "stock": {
+    "stockLevelStatus": {
+     "code": "inStock",
+     "type": "StockLevelStatus"
+    }
+   },
+   "secondLevelCategory": "רשימות",
+   "unitDescription": "כ- 8 יחידות",
+   "pricePerUnit": {
+    "currencyIso": "ILS",
+    "value": 8.9,
+    "priceType": "BUY",
+    "formattedValue": "8.90 ₪",
+    "minQuantity": null,
+    "maxQuantity": null
+   },
+   "unitForComparison": "ק\"ג",
+   "weightIncrement": 500.0,
+   "sku": "7296073440314",
+   "ean": null,
+   "brandName": "קטיף",
+   "purchasable": null
+  },
+  {
+   "code": "P_7290019600077",
+   "name": "עגבניות מגי ארוז",
+   "price": {
+    "currencyIso": "ILS",
+    "value": 19.9,
+    "priceType": "BUY",
+    "formattedValue": "19.90 ₪",
+    "minQuantity": null,
+    "maxQuantity": null
+   },
+   "sellingMethod": {
+    "code": "BY_PACKAGE",
+    "type": "SellingMethodEnum"
+   },
+   "stock": {
+    "stockLevelStatus": {
+     "code": "inStock",
+     "type": "StockLevelStatus"
+    }
+   },
+   "secondLevelCategory": "רשימות",
+   "unitDescription": "כ - 900 גרם",
+   "pricePerUnit": {
+    "currencyIso": "ILS",
+    "value": 19.9,
+    "priceType": "BUY",
+    "formattedValue": "19.90 ₪",
+    "minQuantity": null,
+    "maxQuantity": null
+   },
+   "unitForComparison": "ק\"ג",
+   "weightIncrement": 500.0,
+   "sku": "7290019600077",
+   "ean": null,
+   "brandName": "קטיף",
+   "purchasable": null
+  },
+  {
+   "code": "P_2766056",
+   "name": "מארז עגבניות שרי תמר",
+   "price": {
+    "currencyIso": "ILS",
+    "value": 10.9,
+    "priceType": "BUY",
+    "formattedValue": "10.90 ₪",
+    "minQuantity": null,
+    "maxQuantity": null
+   },
+   "sellingMethod": {
+    "code": "BY_UNIT",
+    "type": "SellingMethodEnum"
+   },
+   "stock": {
+    "stockLevelStatus": {
+     "code": "inStock",
+     "type": "StockLevelStatus"
+    }
+   },
+   "secondLevelCategory": "פירות וירקות",
+   "unitDescription": "כ- 460 גרם",
+   "pricePerUnit": {
+    "currencyIso": "ILS",
+    "value": 2.37,
+    "priceType": "BUY",
+    "formattedValue": "2.37 ₪",
+    "minQuantity": null,
+    "maxQuantity": null
+   },
+   "unitForComparison": "גרם",
+   "weightIncrement": 500.0,
+   "sku": "2766056",
+   "ean": null,
+   "brandName": "קטיף",
+   "purchasable": null
+  }
+ ],
+ "pagination": {
+  "pageSize": 6,
+  "currentPage": 0,
+  "sort": "relevance",
+  "numberOfPages": 24,
+  "totalNumberOfResults": 142
+ }
+}

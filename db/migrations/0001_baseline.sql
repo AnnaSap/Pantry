@@ -1,3 +1,13 @@
+-- 0001 · baseline: the schema as it was before migrations were tracked (the old schema.sql).
+-- Idempotent: safe on an empty database and on an install that already has everything.
+-- Applied by `npm run migrate`, or pasted into the Supabase SQL Editor (the last line
+-- records it so the runner will not apply it again).
+
+create table if not exists schema_migrations (
+  name        text primary key,
+  applied_at  timestamptz not null default now()
+);
+
 -- הרצה ב־SQL Editor של Supabase. בטוח להריץ שוב: הסקריפט יוצר את מה שחסר
 -- ומשדרג התקנה קיימת (מוסיף קטגוריות, מאחד פריטים כפולים).
 
@@ -87,3 +97,5 @@ where lower(a.name) = lower(b.name)
   and (a.sort_order, a.id) > (b.sort_order, b.id);
 
 create unique index if not exists items_name_unique on items (lower(name));
+
+insert into schema_migrations (name) values ('0001_baseline.sql') on conflict do nothing;

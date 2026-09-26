@@ -1,0 +1,137 @@
+# Pantry — project facts for Claude
+
+Household pantry list in Hebrew (RTL) with automatic ordering from Israeli supermarket chains.
+Owner: Ilya. Read `README.md` for the user-facing story; this file is the facts and conventions.
+
+## Stack
+
+- **No build step.** `index.html` is the whole app: vanilla JS, full re-render via `innerHTML`,
+  one `api()` fetch helper, tabs held in a global `tab`. Keep it that way.
+- **Vercel, Hobby plan, Fluid compute.** Node functions in `api/*.js` (`(req, res)` handlers).
+  A function may run **300 s at most**; `api/order.js` uses `waitUntil` from `@vercel/functions`
+  to keep working after it answers, and `vercel.json` sets its `maxDuration` to 300. Runs are
+  designed to be resumable because of this cap.
+- **Supabase**: Postgres reached directly with `postgres.js` through the Supavisor transaction
+  pooler (`POSTGRES_URL`, `prepare: false`). Supabase **Auth** only verifies sign-ins
+  (`authorize()` in `lib/pantry.js`); PostgREST and RLS are not used, so the "RLS disabled"
+  warning is expected. Sign-ups are disabled in the Supabase project; the user list is the household.
+- **Resend** sends every email (`lib/mail.js`): the list digests and the order report.
+- Node 22 locally (`--env-file-if-exists=.env.local` in npm scripts). `.env.local` is git-ignored;
+  get it with `vercel env pull .env.local`.
+
+## Layout
+
+```
+api/state.js        GET state / POST mutations (items, thresholds, unit weight)
+api/digest.js       list emails (button + weekly cron)
+api/order.js        ordering runs: start / continue / cancel / list / detail
+api/products.js     pin screen: provider catalog search, pin / unpin
+lib/pantry.js       sql, authorize, categories, shoppingList
+lib/providers/      one file per supermarket chain + index.js registry (+ http.js helper)
+lib/ordering/       run.js (the runner, dependency-injected) and report.js (the email)
+lib/weights.js      units → kg for produce, default unit weights
+lib/delivery.js     DELIVERY_* env vars → address
+db/migrate.js       migration runner; db/migrations/NNNN_name.sql (plain SQL, idempotent)
+scripts/order.js    the runner from the command line (also the "external" runner)
+test/               node --test suite; fixtures/ holds recorded provider responses
+docs/plans/         implementation plans, committed (see Conventions)
+```
+
+## Conventions
+
+- **Plans live in the repo.** Before a feature, write `docs/plans/YYYY-MM-DD-<slug>.md` and keep
+  it current while the design changes; it is committed with the feature.
+- **Tests.** `npm test` runs `node --test test/*.test.js`. Every new `lib/` module ships with
+  tests. Tests that need a database run only when `TEST_POSTGRES_URL` is set (a throwaway DB;
+  each test drops the public schema) and are skipped otherwise:
+  `docker run -d --rm --name pantry-test-pg -p 55432:5432 -e POSTGRES_PASSWORD=test -e POSTGRES_DB=pantry_test postgres:16-alpine`
+  then `TEST_POSTGRES_URL=postgres://postgres:test@localhost:55432/pantry_test npm test`.
+  Run the tests before committing.
+- **Migrations.** Never edit an applied migration; add the next `NNNN_name.sql`. Files must be
+  idempotent (`if not exists`, `on conflict do nothing`), start with the `schema_migrations`
+  table and end by inserting their own name, so they can also be pasted into the Supabase SQL
+  Editor. `npm run migrate` applies what's missing.
+- **Items are products**, never categories ("תבלינים" is not an item; "מלח" is). Names are unique
+  ignoring case and spacing. The pantry counts **units**; weight is a per-item `unit_weight_g`
+  used only when a pinned product is sold by weight.
+- Hebrew for everything the household sees (UI, emails, error notes stored in the DB); English
+  for code, comments and commits.
+- SQL lives in `lib/` and `api/`, provider HTTP calls only in `lib/providers/<id>.js`.
+- Secrets only in env vars. Never log request bodies or credentials; provider errors are
+  truncated to 500 chars before they are stored.
+
+## Automatic ordering (v1)
+
+- Manual trigger. One run at a time (partial unique index on `order_runs`). A run snapshots
+  `orderList()` (lib/pantry.js): the shopping list (items under their threshold) plus, once
+  there is one, every item under its baseline (`topup: true`, bought up to the baseline); no
+  missing item → no order. Then per enabled provider: login → build the cart from **pinned** products
+  (`provider_products`) → read prices, delivery fee, totals → store per-item rows; when all
+  providers are terminal the run is finalized and the report emailed once (`emailed_at` claim).
+  No order is placed; the cart link is where the household approves it by hand.
+- Matching: a hand pin (`provider_products.auto = false`) always wins. Otherwise the run searches
+  the chain and takes the **cheapest fit** (`lib/match.js`: every word of the item's name as a
+  whole word; a name that is / starts with the query beats one that contains it; the chain's
+  department must agree with the pantry category when any candidate's does; then price), saves
+  it as an `auto` pin and refreshes it every run. `ORDER_AUTO_PICK=0` restores pin-only runs.
+  Gaps: `unpinned` (pin-only mode), `needs_weight`, `out_of_stock`, `not_found`, `error`.
+- Delivery address: `DELIVERY_CITY`, `DELIVERY_STREET`, `DELIVERY_HOUSE` (+ optional
+  `DELIVERY_APARTMENT/FLOOR/ENTRANCE/ZIP`). Each provider resolves its own branch and fee from it.
+- Providers are enabled by `PROVIDER_<ID>_USER` + `PROVIDER_<ID>_PASS` (mode `account`), or, for a
+  provider with `guest: true` (Tiv Taam), with no credentials at all (mode `guest`: the cart is
+  created anonymously and priced for real, but it is not the household's cart on the site;
+  `PROVIDER_<ID>_GUEST=0` turns that off). `PROVIDER_<ID>_RUNNER=external`
+  makes Vercel skip that provider's cart so `npm run order -- run <id>` builds it elsewhere
+  (for sites that block foreign IPs).
+- Stale runs: heartbeat older than 3 min → `stale`; the app offers "המשך" which re-enters
+  `continueRun`. `setCart` always replaces the provider's cart, so re-running is safe.
+
+## Providers (facts verified 2026-09-26)
+
+- **Tiv Taam** (`tivtaam`): SelfPoint white-label platform, retailer 1062, JSON API under
+  `https://www.tivtaam.co.il/v2/`. Verified without an account: branch list, product search
+  (`filters` param is JSON; a product priced at one branch may be unpriced at another, so
+  search and cart use the branch serving the address), city/street lookup, the area lookup
+  (`GET …/branches/:bid/areas?deliveryTypeId=1&deliveryTypeId=5&address={…}` answers **303 with
+  JSON**: `branchId`, `branchName`, `deliveryAreaPrice`, `deliveryProductId`), and anonymous
+  carts (`POST …/branches/:bid/carts {lines}` → 201 `{cart}`, `PATCH …/carts/:id`; a weighable
+  line's `quantity` is **kg**; `unitPrice: null` means the branch doesn't sell it). Login is
+  `POST /v2/retailers/1062/sessions {username,password,recaptchaHash:''}` → `Authorization:
+  Bearer <token>`; login and set-area still need confirming with an account. Full call list in
+  the header of `lib/providers/tivtaam.js`.
+- **Rami Levy** (`ramilevy`): catalog `POST https://www.rami-levy.co.il/api/catalog {q,store,aggs:1}`
+  is public; sign-in needs an SMS/email OTP (v2: the phone pushes the code via MacroDroid to a
+  future `POST /api/otp` + `otp_codes` table). Cart API is `POST /api/v2/cart` with Bearer +
+  `ecomtoken` headers. Cloudflare may block Vercel's IPs → run it as `external`.
+- **Shufersal** (`shufersal`): SAP Hybris. `GET https://www.shufersal.co.il/online/he/search/results?q=&limit=`
+  (Accept: application/json) is public: `code`, `price.value`, `sellingMethod.code`
+  (BY_UNIT / BY_PACKAGE / BY_WEIGHT, kg step = `weightIncrement`/1000), `stock.stockLevelStatus`,
+  `secondLevelCategory`, `sku`; a sku or barcode as `q` finds the exact product. No anonymous
+  cart (`cart/add` → 405) → catalog pricing only; delivery fee unknown.
+- **Yochananof** (`yochananof`): Magento 2 GraphQL at `https://api.yochananof.co.il/graphql`,
+  header `store: <code>` (each pick-up branch is a store view, e.g. `s79` תל אביב; `default`
+  holds nothing). `products(search:)` gives `sku`, `price_range`, `stock_status`, `by_kilo`,
+  `categories`. Guest cart: `createEmptyCart` + `addProductsToCart` (kg for `by_kilo`), priced
+  by the site. WAF blocks odd payloads. Delivery fee needs an address → unknown.
+- **Hatzi Hinam** (`hazihinam`): `https://shop.hazi-hinam.co.il/proxy/api/`. `general/init` gives an
+  anonymous bearer token that owns a guest cart. Every POST body is `{Object:{…}}` (+`Paging`).
+  `item/getItemsBySearch`, `item/addItemToCart {ItemId, Quantity (kg for Type 2), Type 1|2,
+  IsCalculateCart}`, `item/getItemsInCart`, `order/cartSummary` (delivery fee 35.9, minimum
+  order 499.9 seen on 2026-09-26).
+- **Keshet Teamim** (`keshetteamim`) and **Osher Ad** (`osherad`): priced from the price-transparency
+  portal `https://url.publishedprices.co.il` (`lib/providers/pricefiles.js`; usernames `keshet`
+  and `osherad`, no password; chains 7290785400000 and 7290103152017). Login page → `csrftoken`
+  meta + cookie, `POST /login/user`, `POST /file/json/dir` (DataTables params), `GET /file/d/<name>`.
+  `Stores…xml` is UTF-16; `PriceFull…gz` is UTF-8 with a BOM, ~0.5–1 MB gz per store, cached in
+  memory for 6 h. Keshet Teamim's own shop is SelfPoint retailer 1219 behind a Cloudflare
+  challenge; Victory's shop likewise (retailer id unknown) — see the note below.
+- **Bot protection.** Some sites answer servers with a challenge page. `jsonFetch` detects it
+  (`code: 'blocked'`) and the run reports it; the app never spoofs TLS fingerprints or uses
+  stealth automation to get past it (declined 2026-09-26). The legitimate route for such a chain
+  is its published price files, or `PROVIDER_<ID>_RUNNER=external` from a home machine.
+- `GET /api/products?probe=1` (and the tab's "בדיקת חיבור לסופרים מהשרת" button) reaches every
+  enabled chain once from the server, so production reachability is visible without a run.
+  `vercel.json` pins functions to `fra1` (closest region to Israel).
+- Adding a chain: create `lib/providers/<id>.js` exporting `{id, name, site, cartUrl,
+  resolveDelivery, search, login, setCart}` (shape in tivtaam.js), add it to the list in
+  `lib/providers/index.js`, add fixtures + tests, document its env vars in README.
