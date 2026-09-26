@@ -104,7 +104,7 @@ test('registry: RUNNER=browser puts a chain in account mode with no credentials;
   assert.equal(providerById('keshetteamim', env), keshetShop);
   assert.equal(runnerFor(osherad, env), 'vercel', 'no shop to sign in to');
   assert.equal(modeFor(osherad, env), 'guest');
-  for (const id of ['tivtaam', 'ramilevy', 'shufersal', 'yochananof', 'hazihinam', 'keshetteamim']) assert.ok(browserOf(PROVIDERS[id]), id);
+  for (const id of ['tivtaam', 'ramilevy', 'shufersal', 'yochananof', 'hazihinam', 'keshetteamim', 'victory']) assert.ok(browserOf(PROVIDERS[id]), id);
   assert.equal(isEnabled(tivtaam, { PROVIDER_TIVTAAM_RUNNER: 'browser', PROVIDER_TIVTAAM_GUEST: '0' }), true);
   assert.match(profileDir({}), /\.pantry[/\\]browser$/);
   assert.equal(profileDir({ PANTRY_BROWSER_PROFILE: '/p' }), '/p');
