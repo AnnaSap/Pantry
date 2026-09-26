@@ -54,6 +54,12 @@ docs/plans/         implementation plans, committed (see Conventions)
 - **Items are products**, never categories ("תבלינים" is not an item; "מלח" is). Names are unique
   ignoring case and spacing. The pantry counts **units**; weight is a per-item `unit_weight_g`
   used only when a pinned product is sold by weight.
+- **Quantities** (`lib/inventory.js`): "missing" is derived (`qty < min_qty`), never stored — no
+  hand marks. The cart asks for `baseline_qty − qty`. Buying adds what came home (`purchase`,
+  `purchaseMany`; a default row in a bulk buy applies only while the item is still on the list,
+  an edited one always). Threshold/baseline edits are absolute values, refused with a Hebrew
+  message when the baseline would end up under the threshold, and never touch `qty`; the
+  database enforces `min_qty >= 1`, `baseline_qty >= min_qty`, `qty >= 0`.
 - Hebrew for everything the household sees (UI, emails, error notes stored in the DB); English
   for code, comments and commits.
 - SQL lives in `lib/` and `api/`, provider HTTP calls only in `lib/providers/<id>.js`.

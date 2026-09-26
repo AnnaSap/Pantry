@@ -41,17 +41,24 @@ Every item carries three numbers:
 | **סף** (threshold) | the level it shouldn't drop under | set in edit mode |
 | quantity on hand | what's there right now | the − / + next to each item |
 
-During a check you count with the − / + buttons. The moment an item's quantity
-goes **under its threshold** it is added to the shopping list by itself (the
-number turns amber); bring it back up to the threshold and it comes off again.
-The shopping list shows how many to buy to get back to the baseline, and
-marking an item as bought restocks it to the baseline. Raising a threshold
-above what's on hand adds the item to the list too; the baseline can never be
-set lower than the threshold.
+During a check you count with the − / + buttons. The shopping list is not a
+list anyone keeps: it is simply every item whose quantity is **under its
+threshold**, recomputed on every count. Go under the threshold and the item
+is on the list (the number turns amber) asking for baseline − quantity;
+find another one in the back of the cupboard and the amount asked for drops,
+or the item leaves the list once it's back at the threshold. Nothing is
+marked by hand — if you want more of something, count what's really there.
 
-Tapping an item's name still marks or unmarks it by hand, whatever the
-numbers say — for "we have enough, but buy more anyway". A hand mark holds
-until the item's quantity or threshold next changes.
+Buying adds what came home: tap an item on the shopping list, say how many
+you bought (prefilled with the amount asked for), and its quantity grows by
+that. A partial buy keeps it on the list for the rest; a full one takes it
+off. **סיימתי את הקנייה** does the same for the whole list at once — every
+item with its prefilled amount, editable before the one confirmation.
+
+Threshold and baseline are edited separately, in edit mode, and never touch
+the quantity; they're there to be recalibrated as you learn the household's
+pace. The baseline can't go under the threshold: an edit that would do that
+is refused with a message saying which one to move first.
 
 Every list (both checks and the shopping list) has a sort picker — list order,
 א–ב, or missing-first — applied inside each category and remembered per device.
@@ -111,6 +118,11 @@ What the migrations do to an existing install:
   pair ("פירות", "תבלינים", "קוסקוס / בורגול") become concrete products with
   the same numbers, so each can be pinned to one supermarket product. Items
   you added yourself are left alone; names that already exist are skipped.
+- *0005 (derived missing):* the stored missing flag goes — an item is on the
+  list exactly when its quantity is under its threshold. An item that was
+  marked by hand while its count said otherwise is set one under its
+  threshold so it stays on the list. The baseline-above-threshold rule and
+  non-negative counts become database constraints.
 - *0003 (ordering):* the ordering tables, plus a per-item unit weight for
   produce, filled in from a table of average weights.
 

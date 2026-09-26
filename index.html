@@ -166,6 +166,13 @@
   .pinbox .editbar{margin-top:6px}
   .results li.row.oos .name{color:var(--muted)}
   .levels a{color:var(--muted)}
+  li.row.static{cursor:default}
+  .stepper button:disabled{opacity:.35;cursor:default}
+  .amount{
+    width:78px;font-family:inherit;font-size:1rem;padding:8px 10px;border-radius:9px;text-align:center;
+    background:var(--shelf);border:1px solid var(--line);color:var(--paper);
+  }
+  .buybox{align-items:center;justify-content:flex-start;gap:12px}
 
   :focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 
@@ -305,6 +312,10 @@ async function mutate(action, payload, optimistic) {
       // Someone else added it first; the server sends the list that has it.
       if (e.data.state) confirmed = JSON.stringify(e.data.state);
       addMsg = dupText(e.data.existing); draft = payload.name; focusAdd = true;
+    } else if (e.code === 400 && e.data && e.data.message) {
+      // A refused edit (e.g. a baseline under its threshold): the server says why.
+      editMsg = e.data.message;
+      if (e.data.state) confirmed = JSON.stringify(e.data.state);
     } else if (e.code !== 401) err = 'השינוי לא נשמר — בדקי חיבור';
   }
   if (--pending) return;
@@ -315,11 +326,18 @@ async function mutate(action, payload, optimistic) {
 }
 
 const byLevel   = l => S.items.filter(i => i.level === l);
-const missingAll = () => S.items.filter(i => i.missing);
+// "Missing" is never stored: an item is on the shopping list while its
+// quantity is under its threshold, and the list asks for baseline − quantity.
+const isMissing  = i => i.qty < i.min;
+const buyQty     = i => Math.max(0, i.baseline - i.qty);
+const missingAll = () => S.items.filter(isMissing);
+let buyEdit = null;   // { id, amount } — the one open "כמה קנית?" field on the shopping list
+let bulk = null;      // { id: { amount, edited } } — the "bought everything" form
+let editMsg = '';     // why an edit was refused
 const unitText  = i => (i.unit ? ' ' + esc(i.unit) : '');
 const levelText = i => 'סף ' + i.min + ' · בייסליין ' + i.baseline + unitText(i);
 // How many bring the item back up to its baseline (one, if it was marked by hand).
-const buyText   = i => 'לקנות ' + Math.max(1, i.baseline - i.qty) + unitText(i);
+const buyText   = i => 'לקנות ' + buyQty(i) + unitText(i);
 
 function ago(iso) {
   if (!iso) return 'עוד לא נבדק';
@@ -327,32 +345,53 @@ function ago(iso) {
   return d === 0 ? 'נבדק היום' : d === 1 ? 'נבדק אתמול' : 'נבדק לפני ' + d + ' ימים';
 }
 
-function toggle(id) {
-  mutate('toggle', { id }, () => {
-    const it = S.items.find(i => i.id === id);
-    if (it) { it.missing = !it.missing; S.checks[it.level] = new Date().toISOString(); }
-  });
-}
-// Counting what's on the shelf. Going under the threshold puts the item on
-// the shopping list by itself; getting back to it takes the item off.
+// Counting what's on the shelf. Under the threshold the item is on the
+// shopping list by itself; back at it, it isn't. Nothing is marked by hand.
 function stock(id, d) {
   mutate('qty', { id, d }, () => {
     const it = S.items.find(i => i.id === id);
     if (!it) return;
     it.qty = Math.max(0, it.qty + d);
-    it.missing = it.qty < it.min;
     S.checks[it.level] = new Date().toISOString();
   });
 }
-const restock = it => { it.missing = false; it.qty = Math.max(it.qty, it.baseline); };
-function bought(id) {
-  mutate('bought', { id }, () => {
+// "כמה קנית?" on one shopping-list row: prefilled with what the list asks for.
+function openBuy(id) {
+  const it = S.items.find(i => i.id === id);
+  if (!it) return;
+  buyEdit = buyEdit && buyEdit.id === id ? null : { id, amount: buyQty(it) };
+  render();
+  const el = document.getElementById('buyAmount');
+  if (el) { el.focus(); el.select(); }
+}
+function buyTyping(v) { if (buyEdit) buyEdit.amount = v; }
+function confirmBuy() {
+  if (!buyEdit) return;
+  const amount = Math.round(Number(buyEdit.amount));
+  if (!(amount >= 0)) return;
+  const id = buyEdit.id; buyEdit = null;
+  mutate('bought', { id, amount }, () => {
     const it = S.items.find(i => i.id === id);
-    if (it) restock(it);
+    if (it) it.qty += amount;
   });
 }
-function boughtAll() {
-  mutate('boughtAll', {}, () => S.items.filter(i => i.missing).forEach(restock));
+// "סיימתי את הקנייה": every row with its amount prefilled, one confirmation.
+function openBulk() {
+  bulk = {};
+  for (const i of missingAll()) bulk[i.id] = { amount: buyQty(i), edited: false };
+  buyEdit = null; render();
+}
+function bulkTyping(id, v) { if (bulk && bulk[id]) { bulk[id].amount = v; bulk[id].edited = true; } }
+function confirmBulk() {
+  if (!bulk) return;
+  const items = Object.entries(bulk).map(([id, r]) => ({ id, amount: Math.max(0, Math.round(Number(r.amount)) || 0), edited: r.edited }));
+  bulk = null;
+  mutate('boughtAll', { items }, () => {
+    for (const r of items) {
+      const it = S.items.find(i => i.id === r.id);
+      if (it && (r.edited || isMissing(it))) it.qty += r.amount;
+    }
+  });
 }
 const nameKey = s => String(s).replace(/\s+/g, ' ').trim().toLowerCase();
 const catName = id => (S.categories.find(c => c.id === id) || { name: 'ללא קטגוריה' }).name;
@@ -394,7 +433,7 @@ async function mailList() {
   mailing = false; render();
 }
 function goTab(k) {
-  tab = k; editing = false; draft = ''; addMsg = ''; mailNote = null;
+  tab = k; editing = false; draft = ''; addMsg = ''; mailNote = null; buyEdit = null; bulk = null; editMsg = '';
   if (k !== 'orders') stopPolling();
   else if (ordersView.mode === 'run') loadRun();
   else loadOrders();
@@ -405,17 +444,23 @@ function setSort(mode) {
   try { localStorage.setItem(SORT_KEY, JSON.stringify(sortBy)); } catch (e) {}
   render();
 }
-function bump(id, field, d) {
-  mutate('bump', { id, field, d }, () => {
-    const it = S.items.find(i => i.id === id);
-    if (!it) return;
-    if (field === 'baseline') it.baseline = Math.max(it.min, it.baseline + d);
-    else {
-      it.min = Math.max(1, it.min + d);
-      it.baseline = Math.max(it.baseline, it.min);
-      it.missing = it.qty < it.min;
-    }
-  });
+// Edit mode: threshold and baseline are set on their own and never touch the
+// count. An edit that would put the baseline under the threshold is refused
+// here and on the server, with the message saying which one to move first.
+function setLevel(id, field, d) {
+  const it = S.items.find(i => i.id === id);
+  if (!it) return;
+  editMsg = '';
+  if (field === 'min') {
+    const value = it.min + d;
+    if (value < 1) return;
+    if (value > it.baseline) { editMsg = `הסף לא יכול להיות גבוה מהבייסליין (${it.baseline}) — קודם מעלים את הבייסליין`; render(); return; }
+    mutate('setMin', { id, value }, () => { it.min = value; });
+  } else {
+    const value = it.baseline + d;
+    if (value < it.min) { editMsg = `הבייסליין לא יכול לרדת מתחת לסף (${it.min}) — קודם מורידים את הסף`; render(); return; }
+    mutate('setBaseline', { id, value }, () => { it.baseline = value; });
+  }
 }
 function drop(id) {
   mutate('drop', { id }, () => { S.items = S.items.filter(i => i.id !== id); });
@@ -717,7 +762,7 @@ function header() {
 function sorted(list) {
   const mode = sortBy[tab], out = list.slice();
   if (mode === 'alpha') out.sort((a, b) => a.name.localeCompare(b.name, 'he'));
-  if (mode === 'missing') out.sort((a, b) => b.missing - a.missing);
+  if (mode === 'missing') out.sort((a, b) => isMissing(b) - isMissing(a));
   return out;
 }
 
@@ -748,12 +793,12 @@ function catOptions(current, cats) {
 }
 
 // `call` is the start of the handler; the step (-1 / 1) and ")" are appended.
-function stepper(label, value, call, what, low) {
+function stepper(label, value, call, what, low, noLess, noMore) {
   return `<div class="stepper">
     ${label ? `<span class="lbl">${label}</span>` : ''}
-    <button onclick="${call}-1)" aria-label="פחות ${what}">−</button>
+    <button onclick="${call}-1)" aria-label="פחות ${what}" ${noLess ? 'disabled' : ''}>−</button>
     <div class="val ${low ? 'low' : ''}">${value}</div>
-    <button onclick="${call}1)" aria-label="יותר ${what}">+</button>
+    <button onclick="${call}1)" aria-label="יותר ${what}" ${noMore ? 'disabled' : ''}>+</button>
   </div>`;
 }
 
@@ -767,25 +812,25 @@ function rows(list) {
         <select onchange="setCategory('${i.id}',this.value)" aria-label="קטגוריה">${catOptions(i.category, S.categories)}</select>
       </div>
       <div class="rowtools">
-        ${stepper('סף', i.min, `bump('${i.id}','min',`, 'סף')}
-        ${stepper('בייסליין', i.baseline, `bump('${i.id}','baseline',`, 'בייסליין')}
+        ${stepper('סף', i.min, `setLevel('${i.id}','min',`, 'סף', false, i.min <= 1, i.min >= i.baseline)}
+        ${stepper('בייסליין', i.baseline, `setLevel('${i.id}','baseline',`, 'בייסליין', false, i.baseline <= i.min, false)}
       </div>
       ${i.category === 'produce' || i.unitWeightG ? `<div class="rowtools">
         <span class="levels">משקל יחידה (להזמנה לפי משקל)</span>
         <button class="pick" onclick="setWeight('${i.id}')">${i.unitWeightG ? i.unitWeightG + ' ג׳' : 'לא מוגדר'}</button>
       </div>` : ''}
     </li>` : `
-    <li class="row ${i.missing ? 'missing' : ''}" onclick="toggle('${i.id}')">
+    <li class="row static ${isMissing(i) ? 'missing' : ''}">
       <div class="dot"><span></span></div>
       <div class="name">${esc(i.name)}<div class="levels">${levelText(i)}</div></div>
-      <div onclick="event.stopPropagation()">${stepper('', i.qty, `stock('${i.id}',`, 'כמות', i.qty < i.min)}</div>
+      ${stepper('', i.qty, `stock('${i.id}',`, 'כמות', isMissing(i))}
     </li>`).join('') + '</ul>';
 }
 
 function zone(level) {
   const list = byLevel(level);
   const cats = S.categories.filter(c => c.level === level);
-  const n = list.filter(i => i.missing).length;
+  const n = list.filter(isMissing).length;
   const when  = level === 'daily' ? 'כל יום ב־23:00' : 'שלישי ב־21:00';
   if (!cats.some(c => c.id === addCat[level])) addCat[level] = cats.length ? cats[0].id : '';
   return `<div class="zone">
@@ -795,8 +840,9 @@ function zone(level) {
     </div>
     <div class="zone-meta">${ago(S.checks[level])} · ${n} חוסרים מתוך ${list.length}</div>
     ${sortPicker(['manual', 'alpha', 'missing'])}
+    ${editMsg ? `<div class="notice" role="alert">${esc(editMsg)}</div>` : ''}
     ${grouped(list, cats).map(g => {
-      const m = g.items.filter(i => i.missing).length;
+      const m = g.items.filter(isMissing).length;
       return `<div class="cat"><span>${esc(g.name)}</span>
         <span class="count ${m ? 'warn' : ''}">${m ? m + ' מתוך ' + g.items.length + ' חסרים' : g.items.length}</span></div>
         ${rows(g.items)}`;
@@ -814,24 +860,43 @@ function zone(level) {
 function cart() {
   const list = missingAll();
   if (!list.length) return `<div class="zone">
-    <div class="empty">פריט שהכמות שלו יורדת מתחת לסף נכנס לכאן לבד, וגם כל מה שתסמני כחוסר — ומחכה לקנייה של רביעי.</div>
+    <div class="empty">פריט שהכמות שלו יורדת מתחת לסף נכנס לכאן לבד, ויוצא כשסופרים אותו חזרה — ומחכה לקנייה של רביעי.</div>
+  </div>`;
+  if (bulk) return `<div class="zone">
+    <div class="zone-head"><div class="zone-name">כמה קניתם?</div><div class="zone-meta">${list.length} פריטים</div></div>
+    <div class="cart-note">לכל פריט רשומה הכמות שהרשימה ביקשה. אפשר לתקן לפני האישור; פריט שלא נגעתם בו יקבל את הכמות המלאה.</div>
+    ${grouped(list, S.categories).filter(g => g.items.length).map(g => `
+      <div class="cat"><span>${esc(g.name)}</span><span class="count">${g.items.length}</span></div>
+      <ul>${g.items.map(i => `
+        <li class="row static">
+          <div class="name">${esc(i.name)}<div class="levels">${buyText(i)} · יש ${i.qty}, בייסליין ${i.baseline}</div></div>
+          <input class="amount" type="number" min="0" step="1" inputmode="numeric" value="${esc(bulk[i.id] ? bulk[i.id].amount : buyQty(i))}"
+                 oninput="bulkTyping('${i.id}',this.value)" aria-label="כמה קנית ${esc(i.name)}">
+        </li>`).join('')}</ul>`).join('')}
+    <button class="bigbtn" onclick="confirmBulk()">אישור — עדכון הכמויות</button>
+    <button class="ghost" onclick="bulk=null;render()">ביטול</button>
   </div>`;
   return `<div class="zone">
     ${sortPicker(['manual', 'alpha'])}
     ${grouped(list, S.categories).filter(g => g.items.length).map(g => `
       <div class="cat"><span>${esc(g.name)}</span><span class="count">${g.items.length}</span></div>
       <ul>${g.items.map(i => `
-        <li class="row missing" onclick="bought('${i.id}')">
+        <li class="row missing ${buyEdit && buyEdit.id === i.id ? 'edit' : ''}" onclick="openBuy('${i.id}')">
           <div class="dot"><span></span></div>
-          <div class="name">${esc(i.name)}</div>
+          <div class="name">${esc(i.name)}<div class="levels">יש ${i.qty} · סף ${i.min} · בייסליין ${i.baseline}</div></div>
           <div class="min">${buyText(i)}${kgOf(i) ? ` · ≈${kgOf(i)} ק"ג` : ''}</div>
+          ${buyEdit && buyEdit.id === i.id ? `
+          <div class="rowtools buybox" onclick="event.stopPropagation()">
+            <span class="lbl">כמה קנית?</span>
+            <input id="buyAmount" class="amount" type="number" min="0" step="1" inputmode="numeric" value="${esc(buyEdit.amount)}"
+                   oninput="buyTyping(this.value)" onkeydown="if(event.key==='Enter')confirmBuy()" aria-label="כמה קנית">
+            <button class="pick" onclick="confirmBuy()">עדכון</button>
+          </div>` : ''}
         </li>`).join('')}</ul>`).join('')}
     </div>
-    <div class="cart-note">הקשה על פריט מסמנת אותו כנקנה ומחזירה את הכמות שלו לבייסליין — אצל כולם.</div>
-    <button class="bigbtn" onclick="boughtAll()">סיימתי את הקנייה</button>`;
+    <div class="cart-note">הקשה על פריט פותחת "כמה קנית?" — הכמות שלו גדלה במה שנקנה; קנייה חלקית משאירה אותו ברשימה עם השאר.</div>
+    <button class="bigbtn" onclick="openBulk()">סיימתי את הקנייה</button>`;
 }
-
-// ── הזמנות: תצוגה ─────────────────────────────────────────────────────────
 function orders() {
   if (ordersView.mode === 'run') return runView();
   if (ordersView.mode === 'pins') return pinsView();
@@ -839,7 +904,7 @@ function orders() {
   const enabled = O.providers.filter(p => p.enabled);
   const list = missingAll();
   // Under the baseline but not under the threshold: they ride along on an order.
-  const topups = list.length ? S.items.filter(i => !i.missing && i.qty < i.baseline) : [];
+  const topups = list.length ? S.items.filter(i => !isMissing(i) && i.qty < i.baseline) : [];
   const unpinned = P ? list.concat(topups).filter(i => enabled.some(p => !P.pins[p.id + ':' + i.id])).length : 0;
   const problems = [];
   if (!O.address.ok) problems.push('כתובת המשלוח לא הוגדרה בשרת (DELIVERY_CITY, DELIVERY_STREET, DELIVERY_HOUSE)');
@@ -927,7 +992,7 @@ function pinsView() {
   const back = `<button class="ghost" onclick="backToOrders()">→ להזמנות</button>`;
   if (!P) return `<div class="zone"><div class="empty">טוען…</div>${back}</div>`;
   if (!enabled.length) return `<div class="zone"><div class="notice">אף סופר לא חובר עדיין</div>${back}</div>`;
-  const groups = [['ברשימת הקניות', missingAll()], ['מתחת לבייסליין (יצטרפו להזמנה)', S.items.filter(i => !i.missing && i.qty < i.baseline)], ['שאר הפריטים', S.items.filter(i => !i.missing && i.qty >= i.baseline)]];
+  const groups = [['ברשימת הקניות', missingAll()], ['מתחת לבייסליין (יצטרפו להזמנה)', S.items.filter(i => !isMissing(i) && i.qty < i.baseline)], ['שאר הפריטים', S.items.filter(i => !isMissing(i) && i.qty >= i.baseline)]];
   return `<div class="zone">
     <div class="zone-head"><div class="zone-name">בחירת מוצרים בסופרים</div></div>
     <div class="cart-note">לכל פריט אפשר לבחור את המוצר המדויק בכל סופר. פריט בלי בחירה מקבל אוטומטית את המוצר הזול ביותר שמתאים לשם שלו (למשל "חלב 3%") — ובחירה ידנית תמיד גוברת.</div>
@@ -978,7 +1043,7 @@ function pinEditor() {
 }
 
 function toggleEditing() {
-  editing = !editing; draft = ''; addMsg = ''; mailNote = null;
+  editing = !editing; draft = ''; addMsg = ''; mailNote = null; editMsg = '';
   render();
 }
 

@@ -41,8 +41,9 @@ function fakeProvider(id, opts = {}) {
 async function seedItems(sql, rows) {
   let n = 0;
   for (const r of rows) {
-    await sql`insert into items (id, name, min_qty, baseline_qty, qty, unit, level, category, missing, sort_order, unit_weight_g)
-              values (${r.id}, ${r.name}, ${r.min ?? 1}, ${r.baseline ?? 3}, ${r.qty ?? 0}, '', 'daily', 'produce', ${r.missing ?? true}, ${n++}, ${r.g ?? null})`;
+    // "Missing" is derived: qty < min_qty (the seeds keep min 1, so qty 0 = missing).
+    await sql`insert into items (id, name, min_qty, baseline_qty, qty, unit, level, category, sort_order, unit_weight_g)
+              values (${r.id}, ${r.name}, ${r.min ?? 1}, ${r.baseline ?? 3}, ${r.qty ?? 0}, '', 'daily', 'produce', ${n++}, ${r.g ?? null})`;
   }
 }
 const pin = (sql, provider, item_id, product_id, sold_by = 'unit') =>
@@ -53,8 +54,8 @@ test('a run builds one priced cart per enabled provider, records gaps, and email
   const sql = await freshDb();
   try {
     await seedItems(sql, [
-      { id: 'milk', name: 'חלב', baseline: 3, qty: 1 },                 // wants 2
-      { id: 'tom', name: 'עגבניות', baseline: 4, qty: 1, g: 130 },      // wants 3 → 0.4 kg
+      { id: 'milk', name: 'חלב', min: 2, baseline: 3, qty: 1 },         // under its threshold: wants 2
+      { id: 'tom', name: 'עגבניות', min: 2, baseline: 4, qty: 1, g: 130 }, // wants 3 → 0.4 kg
       { id: 'cuc', name: 'מלפפונים', baseline: 2, qty: 0, g: null },    // weight pin, no weight → gap
       { id: 'oos', name: 'לחם', baseline: 2, qty: 0 },                   // out of stock at the provider
       { id: 'gone', name: 'קפה', baseline: 2, qty: 0 },                  // pinned product vanished

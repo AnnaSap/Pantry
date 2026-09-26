@@ -1,6 +1,7 @@
 # Quantity-based inventory (updated plan)
 
-> Status: plan only, branch `quantity-based-inventory` (off `auto-ordering`), 2026-09-26.
+> Status: implemented on branch `quantity-based-inventory` (off `auto-ordering`), 2026-09-26; all
+> three decisions below were confirmed and taken as recommended.
 > Supersedes an older plan written before the "stock per item" work landed; this one
 > starts from what the code does today.
 

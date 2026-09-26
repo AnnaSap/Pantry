@@ -1,12 +1,13 @@
 import { sql, uid, CATEGORIES, categoryById, cleanName, authConfigured, authorize } from '../lib/pantry.js';
 import { defaultUnitWeight } from '../lib/weights.js';
+import { readItems, count, purchase, purchaseMany, setThreshold, setBaseline, InventoryError } from '../lib/inventory.js';
 
 // [name, threshold, unit, category] — the level follows from the category.
 // Every item has a baseline (how much the house normally holds), a threshold
-// (min_qty) and the quantity on hand. Dropping under the threshold puts the
-// item on the shopping list; buying it restocks it to the baseline.
-// Every entry is a product a supermarket sells, never a category, so it can
-// be pinned to one product per provider for automatic ordering.
+// (min_qty) and the quantity on hand. Under the threshold the item is on the
+// shopping list; that is derived from the count, never stored. Buying adds
+// what came home. Every entry is a product a supermarket sells, never a
+// category, so it can be pinned to one product per provider for ordering.
 const baselineFor = threshold => threshold * 2;
 
 const DEFAULTS = [
@@ -66,9 +67,7 @@ async function seed() {
 }
 
 async function readState() {
-  const items = await sql`select id, name, min_qty as min, baseline_qty as baseline, qty,
-                                 unit, level, category, missing, unit_weight_g as "unitWeightG"
-                          from items order by sort_order, name`;
+  const items = await readItems(sql);
   const rows = await sql`select level, checked_at from checks`;
   const checks = {};
   for (const r of rows) checks[r.level] = new Date(r.checked_at).toISOString();
@@ -95,8 +94,8 @@ export default async function handler(req, res) {
 
   try {
     if (req.method === 'GET') {
-      const [{ count }] = await sql`select count(*)::int as count from items`;
-      if (count === 0) await seed();
+      const [{ count: n }] = await sql`select count(*)::int as count from items`;
+      if (n === 0) await seed();
       return res.status(200).json(await readState());
     }
 
@@ -108,29 +107,20 @@ export default async function handler(req, res) {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
 
     switch (body.action) {
-      case 'toggle': {
-        const rows = await sql`update items set missing = not missing, updated_at = now()
-                               where id = ${body.id} returning level`;
-        if (rows[0]) await touch(rows[0].level);
-        break;
-      }
-      // The quantity on hand changed. Under the threshold the item goes on the
-      // shopping list by itself, and comes off it once it's back at the threshold.
+      // Counting what's on the shelf. Under the threshold the item is on the
+      // shopping list; back at it, it isn't — nothing to store.
       case 'qty': {
-        const d = body.d > 0 ? 1 : -1;
-        const rows = await sql`update items set qty = greatest(0, qty + ${d}),
-                                 missing = greatest(0, qty + ${d}) < min_qty, updated_at = now()
-                               where id = ${body.id} returning level`;
-        if (rows[0]) await touch(rows[0].level);
+        const level = await count(sql, body.id, body.d);
+        if (level) await touch(level);
         break;
       }
+      // "I bought N of this."
       case 'bought':
-        await sql`update items set missing = false, qty = greatest(qty, baseline_qty),
-                  updated_at = now() where id = ${body.id}`;
+        await purchase(sql, body.id, body.amount);
         break;
+      // "Bought everything": [{id, amount, edited}] for the whole cart at once.
       case 'boughtAll':
-        await sql`update items set missing = false, qty = greatest(qty, baseline_qty),
-                  updated_at = now() where missing`;
+        await purchaseMany(sql, body.items);
         break;
       case 'add': {
         const name = cleanName(body.name);
@@ -172,21 +162,14 @@ export default async function handler(req, res) {
                   where id = ${body.id}`;
         break;
       }
-      // Edit mode's steppers. The baseline never sits under the threshold, and
-      // moving the threshold re-decides whether the item belongs on the list.
-      case 'bump': {
-        const d = body.d > 0 ? 1 : -1;
-        if (body.field === 'baseline') {
-          await sql`update items set baseline_qty = greatest(min_qty, baseline_qty + ${d}),
-                    updated_at = now() where id = ${body.id}`;
-        } else {
-          await sql`update items set min_qty = greatest(1, min_qty + ${d}),
-                      baseline_qty = greatest(baseline_qty, min_qty + ${d}),
-                      missing = qty < greatest(1, min_qty + ${d}), updated_at = now()
-                    where id = ${body.id}`;
-        }
+      // Edit mode: absolute values. Refused, with a message, when the baseline
+      // would end up under the threshold; the count is never touched.
+      case 'setMin':
+        await setThreshold(sql, body.id, body.value);
         break;
-      }
+      case 'setBaseline':
+        await setBaseline(sql, body.id, body.value);
+        break;
       // How much one pantry unit weighs, for products supermarkets sell by
       // weight. Null clears it (the item then can't be ordered by weight).
       case 'setWeight': {
@@ -207,6 +190,11 @@ export default async function handler(req, res) {
 
     return res.status(200).json(await readState());
   } catch (err) {
+    if (err instanceof InventoryError) {
+      return res.status(err.status).json({ error: err.code, message: err.message, state: await readState().catch(() => undefined) });
+    }
+    // The database's own guard on the same invariants.
+    if (err.code === '23514') return res.status(400).json({ error: 'constraint', message: 'הערך לא תקין: הבייסליין לא יכול להיות מתחת לסף' });
     console.error(err);
     return res.status(500).json({ error: 'database error' });
   }
