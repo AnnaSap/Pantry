@@ -1,7 +1,9 @@
-import { sql, authConfigured, authorize, cleanName } from '../lib/pantry.js';
+import { sql } from '../lib/core/db.js';
+import { authConfigured, authorize } from '../lib/core/auth.js';
+import { cleanName } from '../lib/inventory/catalog.js';
 import { providerById, providerSummary } from '../lib/providers/index.js';
-import { deliveryAddress } from '../lib/delivery.js';
-import { defaultUnitWeight } from '../lib/weights.js';
+import { deliveryAddress } from '../lib/core/delivery.js';
+import { defaultUnitWeight } from '../lib/inventory/weights.js';
 import { autoPin } from '../lib/ordering/pick.js';
 
 // The pin screen: which product each pantry item is at each provider.

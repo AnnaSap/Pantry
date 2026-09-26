@@ -1,9 +1,10 @@
 import { waitUntil, getDeadline } from '@vercel/functions';
-import { sql, authConfigured, authorize } from '../lib/pantry.js';
+import { sql } from '../lib/core/db.js';
+import { authConfigured, authorize } from '../lib/core/auth.js';
 import { createRunner } from '../lib/ordering/run.js';
 import { providerSummary } from '../lib/providers/index.js';
-import { deliveryAddress, missingDeliveryVars, addressText } from '../lib/delivery.js';
-import { mailConfigured } from '../lib/mail.js';
+import { deliveryAddress, missingDeliveryVars, addressText } from '../lib/core/delivery.js';
+import { mailConfigured } from '../lib/core/mail.js';
 
 // Automatic ordering.
 //   GET  /api/order          the last runs + what this install can do

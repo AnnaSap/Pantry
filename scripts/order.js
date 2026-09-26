@@ -21,8 +21,8 @@
 
 import { createInterface } from 'node:readline/promises';
 import { PROVIDERS, providerById, providerSummary, credsFor, runnerFor, withFetch } from '../lib/providers/index.js';
-import { deliveryAddress, addressText } from '../lib/delivery.js';
-import { createBrowser, explainBrowserError } from '../lib/browser.js';
+import { deliveryAddress, addressText } from '../lib/core/delivery.js';
+import { createBrowser, explainBrowserError } from '../lib/ordering/browser.js';
 
 const [cmd, ...args] = process.argv.slice(2);
 const out = v => console.log(JSON.stringify(v, null, 2));
@@ -56,7 +56,7 @@ const report = (e, line) => {
 
 async function withDb(fn) {
   if (!process.env.POSTGRES_URL) { console.error('POSTGRES_URL is not set'); process.exit(1); }
-  const { sql } = await import('../lib/pantry.js');
+  const { sql } = await import('../lib/core/db.js');
   const { createRunner } = await import('../lib/ordering/run.js');
   try { await fn(createRunner({ sql, browser }), sql); } finally { await sql.end(); }
 }

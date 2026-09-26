@@ -1,84 +1,15 @@
-import { sql, uid, CATEGORIES, categoryById, cleanName, authConfigured, authorize } from '../lib/pantry.js';
-import { defaultUnitWeight } from '../lib/weights.js';
-import { readItems, count, purchase, purchaseMany, adjustMany, setThreshold, setBaseline, InventoryError } from '../lib/inventory.js';
-import { consumeLine } from '../lib/consume.js';
+import { sql } from '../lib/core/db.js';
+import { authConfigured, authorize } from '../lib/core/auth.js';
+import { count, purchase, purchaseMany, adjustMany, setThreshold, setBaseline, InventoryError } from '../lib/inventory/quantities.js';
+import { readState as stateOf, touch as touchOf, addItem, setCategory, setWeight, dropItem } from '../lib/inventory/items.js';
+import { seed, seedIfEmpty } from '../lib/inventory/seed.js';
+import { consumeLine } from '../lib/inventory/consume.js';
 
-// [name, threshold, unit, category] — the level follows from the category.
-// Every item has a baseline (how much the house normally holds), a threshold
-// (min_qty) and the quantity on hand. Under the threshold the item is on the
-// shopping list; that is derived from the count, never stored. Buying adds
-// what came home. Every entry is a product a supermarket sells, never a
-// category, so it can be pinned to one product per provider for ordering.
-const baselineFor = threshold => threshold * 2;
+// GET the state the app renders; POST one mutation, answered with the new
+// state. The rules live in lib/inventory/; this file maps them onto HTTP.
 
-const DEFAULTS = [
-  ['חלב', 1, '', 'dairy'],
-  ['ביצים', 1, 'תבנית', 'dairy'],
-  ['גבינה לבנה', 1, '', 'dairy'],
-  ['גבינה צהובה', 1, '', 'dairy'],
-  ['יוגורט', 2, '', 'dairy'],
-  ['חמאה', 1, '', 'dairy'],
-  ['עגבניות', 1, '', 'produce'],
-  ['מלפפונים', 1, '', 'produce'],
-  ['בצל', 1, '', 'produce'],
-  ['תפוחים', 1, '', 'produce'],
-  ['בננות', 1, '', 'produce'],
-  ['תפוזים', 1, '', 'produce'],
-  ['לימון', 1, '', 'produce'],
-  ['לחם', 2, '', 'frozen'],
-  ['חזה עוף קפוא', 2, '', 'frozen'],
-  ['דג קפוא', 2, '', 'frozen'],
-  ['אורז', 2, '', 'food'],
-  ['פסטה', 2, '', 'food'],
-  ['קוסקוס', 2, '', 'food'],
-  ['בורגול', 2, '', 'food'],
-  ['קמח', 2, '', 'food'],
-  ['סוכר', 2, '', 'food'],
-  ['עדשים', 2, '', 'food'],
-  ['חומוס (גרגרים)', 2, '', 'food'],
-  ['שמן', 2, '', 'food'],
-  ['רסק עגבניות', 2, '', 'food'],
-  ['תירס בשימורים', 2, '', 'food'],
-  ['טונה בשימורים', 2, '', 'food'],
-  ['קטשופ', 1, '', 'food'],
-  ['מיונז', 1, '', 'food'],
-  ['חרדל', 1, '', 'food'],
-  ['מלח', 1, '', 'food'],
-  ['פלפל שחור', 1, '', 'food'],
-  ['פפריקה', 1, '', 'food'],
-  ['כמון', 1, '', 'food'],
-  ['קפה', 1, '', 'food'],
-  ['תה', 1, '', 'food'],
-  ['שקיות אשפה', 2, '', 'household'],
-  ['נייר סופג', 2, '', 'household'],
-  ['נייר אפייה', 1, '', 'household'],
-  ['נייר אלומיניום', 1, '', 'household'],
-  ['סבון כלים', 2, '', 'household'],
-];
-
-async function seed() {
-  await sql`delete from items`;
-  await sql`delete from checks`;
-  let n = 0;
-  for (const [name, min, unit, category] of DEFAULTS) {
-    await sql`insert into items (id, name, min_qty, baseline_qty, qty, unit, level, category, sort_order, unit_weight_g)
-              values (${uid()}, ${name}, ${min}, ${baselineFor(min)}, ${baselineFor(min)}, ${unit},
-                      ${categoryById(category).level}, ${category}, ${n++}, ${defaultUnitWeight(name)})`;
-  }
-}
-
-async function readState() {
-  const items = await readItems(sql);
-  const rows = await sql`select level, checked_at from checks`;
-  const checks = {};
-  for (const r of rows) checks[r.level] = new Date(r.checked_at).toISOString();
-  return { items, checks, categories: CATEGORIES };
-}
-
-async function touch(level) {
-  await sql`insert into checks (level, checked_at) values (${level}, now())
-            on conflict (level) do update set checked_at = excluded.checked_at`;
-}
+const readState = () => stateOf(sql);
+const touch = level => touchOf(sql, level);
 
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store');
@@ -95,8 +26,7 @@ export default async function handler(req, res) {
 
   try {
     if (req.method === 'GET') {
-      const [{ count: n }] = await sql`select count(*)::int as count from items`;
-      if (n === 0) await seed();
+      await seedIfEmpty(sql);
       return res.status(200).json(await readState());
     }
 
@@ -135,45 +65,13 @@ export default async function handler(req, res) {
         for (const level of await adjustMany(sql, body.items)) await touch(level);
         break;
       case 'add': {
-        const name = cleanName(body.name);
-        if (!name) break;
-        const cat = categoryById(body.category);
-        if (!cat) return res.status(400).json({ error: 'unknown category' });
-
-        // A name may appear once across both lists, so the shopping list
-        // never shows the same thing twice either.
-        const duplicate = async () => {
-          const [existing] = await sql`select name, level, category from items
-                                       where lower(name) = lower(${name}) limit 1`;
-          return existing;
-        };
-        let existing = await duplicate();
-        if (!existing) {
-          const [{ next }] = await sql`select coalesce(max(sort_order), 0) + 1 as next from items`;
-          try {
-            // A new item starts fully stocked, so adding it doesn't put it on the list.
-            const min = cat.level === 'weekly' ? 2 : 1;
-            await sql`insert into items (id, name, min_qty, baseline_qty, qty, unit, level, category, sort_order, unit_weight_g)
-                      values (${uid()}, ${name}, ${min}, ${baselineFor(min)}, ${baselineFor(min)}, '',
-                              ${cat.level}, ${cat.id}, ${next}, ${defaultUnitWeight(name)})`;
-          } catch (e) {
-            // Someone else added the same name between the check and the insert.
-            if (e.code !== '23505') throw e;
-            existing = await duplicate();
-          }
-        }
-        if (existing) {
-          return res.status(409).json({ error: 'duplicate', existing, state: await readState() });
-        }
+        const { existing } = await addItem(sql, body);
+        if (existing) return res.status(409).json({ error: 'duplicate', existing, state: await readState() });
         break;
       }
-      case 'setCategory': {
-        const cat = categoryById(body.category);
-        if (!cat) return res.status(400).json({ error: 'unknown category' });
-        await sql`update items set category = ${cat.id}, level = ${cat.level}, updated_at = now()
-                  where id = ${body.id}`;
+      case 'setCategory':
+        await setCategory(sql, body.id, body.category);
         break;
-      }
       // Edit mode: absolute values. Refused, with a message, when the baseline
       // would end up under the threshold; the count is never touched.
       case 'setMin':
@@ -182,19 +80,14 @@ export default async function handler(req, res) {
       case 'setBaseline':
         await setBaseline(sql, body.id, body.value);
         break;
-      // How much one pantry unit weighs, for products supermarkets sell by
-      // weight. Null clears it (the item then can't be ordered by weight).
-      case 'setWeight': {
-        const grams = body.grams == null || body.grams === '' ? null : Math.round(Number(body.grams));
-        if (grams !== null && !(grams > 0 && grams <= 50000)) return res.status(400).json({ error: 'bad weight' });
-        await sql`update items set unit_weight_g = ${grams}, updated_at = now() where id = ${body.id}`;
+      case 'setWeight':
+        await setWeight(sql, body.id, body.grams);
         break;
-      }
       case 'drop':
-        await sql`delete from items where id = ${body.id}`;
+        await dropItem(sql, body.id);
         break;
       case 'reset':
-        await seed();
+        await seed(sql);
         break;
       default:
         return res.status(400).json({ error: 'unknown action' });
