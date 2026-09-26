@@ -251,8 +251,9 @@ order on the supermarket's site. Nothing is ordered by the app itself.
   | `PROVIDER_<ID>_USER`, `PROVIDER_<ID>_PASS` | the household's account on that chain → account mode |
   | `PROVIDER_<ID>_ENABLED=false` | switch the chain off entirely, whatever else is set (also `0` / `no` / `off`); its credentials can stay |
   | `PROVIDER_<ID>_GUEST=0` | turn the chain's no-account mode off (the chain is then off until an account is set) |
+  | `PROVIDER_<ID>_RUNNER=browser` (the default when unset) | the chain is built **through a Chrome on your computer that you signed in to** (see *Ordering from a browser at home* below); no `USER`/`PASS` needed, it runs in account mode. Osher Ad has no online shop and always runs on Vercel |
+  | `PROVIDER_<ID>_RUNNER=vercel` | the chain is built on Vercel: with `USER`/`PASS` in account mode, otherwise as a guest |
   | `PROVIDER_<ID>_RUNNER=external` | Vercel skips this chain's cart and `npm run order -- run <id>` builds it from another machine (for sites that block foreign servers) |
-  | `PROVIDER_<ID>_RUNNER=browser` | the chain is built **through a Chrome on your computer that you signed in to** (see *Ordering from a browser at home* below); no `USER`/`PASS` needed, it runs in account mode |
 
   `<ID>` is the chain id in upper case. What each chain does in each mode:
 
@@ -291,8 +292,9 @@ order on the supermarket's site. Nothing is ordered by the app itself.
   1. `npm install` on the home computer (it brings `playwright-core`; Google
      Chrome must be installed — or `npx playwright-core install chromium` and
      `PANTRY_BROWSER_CHANNEL=chromium`), `vercel env pull .env.local`.
-  2. Set `PROVIDER_<ID>_RUNNER=browser` for each chain you have an account on
-     (in `.env.local` and in Vercel, so the app leaves those chains to you).
+  2. Nothing to set: `PROVIDER_<ID>_RUNNER` defaults to `browser`, so the app
+     leaves every chain (but Osher Ad) to you. Set `RUNNER=vercel` for a chain
+     the server should build instead.
   3. `npm run order -- browser` opens Chrome with a tab per chain and says
      where you are signed in; sign in in each tab (captchas and SMS codes are
      yours to type), then press Enter. The profile (`~/.pantry/browser`,
