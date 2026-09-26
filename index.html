@@ -235,6 +235,7 @@ let R = null;          // the open run: run, providers, items
 let P = null;          // GET /api/products?pins=1: pins keyed "provider:item_id"
 let pinEdit = null;    // the one open product search: { provider, itemId, q, results, busy, err }
 let suggesting = '', suggestNote = null;
+let probing = false, probe = null;
 let orderBusy = false, orderNote = null, pollTimer = null, continued = '';
 // The report email links straight to a run.
 const orderLink = /^#orders\/([a-z0-9]+)/i.exec(window.location.hash);
@@ -548,6 +549,15 @@ async function pinProduct(idx) {
   } catch (e) { cur.busy = false; cur.err = 'השמירה נכשלה — נסי שוב'; }
   render();
 }
+// Asks the server to reach every chain once — shows which ones work from
+// where the app is hosted (some chains block servers abroad).
+async function probeProviders() {
+  if (probing) return;
+  probing = true; probe = null; render();
+  try { probe = await api('GET', null, '/api/products?probe=1'); }
+  catch (e) { if (e.code !== 401) probe = { region: '', results: [{ name: 'הבדיקה', ok: false, error: 'נכשלה' }] }; }
+  probing = false; render();
+}
 // Pins the cheapest fitting product for every shopping-list item that has no
 // hand-picked product at this chain.
 async function suggestPins(provider) {
@@ -847,6 +857,8 @@ function orders() {
     <button class="bigbtn" onclick="startOrder()" ${canStart && !orderBusy ? '' : 'disabled'}>${orderBusy ? 'מתחיל…' : O.running ? 'הזמנה רצה עכשיו…' : 'לבנות עגלות בסופרים'}</button>
     ${orderNote ? `<div class="mailnote ${orderNote.ok ? '' : 'bad'}" role="status">${esc(orderNote.text)}</div>` : ''}
     <button class="ghost" onclick="openPins()">בחירת מוצרים בסופרים${unpinned ? ` <span class="badge">${unpinned}</span>` : ''}</button>
+    <button class="ghost" onclick="probeProviders()" ${probing ? 'disabled' : ''}>${probing ? 'בודק…' : 'בדיקת חיבור לסופרים מהשרת'}</button>
+    ${probe ? `<div class="cart-note">${probe.region ? 'שרת: ' + esc(probe.region) + ' · ' : ''}${probe.results.map(r => `${esc(r.name)}: ${r.ok ? '✓ ' + (r.branch ? esc(r.branch) + ' · ' : '') + r.ms + ' מ״ש' : '✗ ' + esc(r.error)}`).join('<br>')}</div>` : ''}
     <div class="cat" style="margin-top:26px"><span>הזמנות קודמות</span><span class="count">${O.runs.length}</span></div>
     ${O.runs.length ? '<ul>' + O.runs.map(r => `
       <li class="row" onclick="openRun('${r.id}')">

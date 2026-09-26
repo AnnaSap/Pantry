@@ -216,7 +216,18 @@ order on the supermarket's site. Nothing is ordered by the app itself.
   | `PROVIDER_TIVTAAM_USER`, `PROVIDER_TIVTAAM_PASS` | the household's [Tiv Taam](https://www.tivtaam.co.il) account. Without them Tiv Taam still runs **as a guest**: the cart is built anonymously and the prices, delivery fee and totals are real, but it isn't your cart on the site — to order, sign in there and add the products (set `PROVIDER_TIVTAAM_GUEST=0` to turn guest mode off) |
   | `PROVIDER_RAMILEVY_USER`, `PROVIDER_RAMILEVY_PASS` | Rami Levy — next version (its sign-in needs an SMS code); leave unset. Without them the list is **priced from the catalog** at a store in your city: real prices, no delivery fee |
   | `PROVIDER_SHUFERSAL_*`, `PROVIDER_YOCHANANOF_*`, `PROVIDER_HAZIHINAM_*` | Shufersal, Yochananof and Hatzi Hinam — account sign-in is the next version; each already works without one. Shufersal is priced from its catalog; Yochananof builds a guest cart at the branch in your city; Hatzi Hinam builds a guest cart and reports its delivery fee and minimum order |
+  | `PROVIDER_KESHETTEAMIM_*`, `PROVIDER_OSHERAD_*` | Keshet Teamim and Osher Ad have no usable online API for a server (Keshet Teamim's shop blocks servers, Osher Ad has no shop), so they are priced from the **official price-transparency files** every chain must publish (`url.publishedprices.co.il`, public per-chain user, no password): shelf prices at the store nearest your city, no delivery fee, no cart |
   | `PROVIDER_<ID>_GUEST=0` | turn a chain's no-account mode off |
+
+  **No account is needed for the comparison.** Every chain runs in its
+  no-account mode by default, so the הזמנות tab works in production the
+  moment the delivery address is set. Some chains answer a server abroad
+  with a bot-protection page (a "Just a moment…" challenge); the run shows
+  that as "האתר חוסם גישה משרתים" for that chain and continues with the
+  others, and **בדיקת חיבור לסופרים מהשרת** on the tab checks every chain
+  from where the app is hosted. Such a chain can be run from a home machine
+  with `PROVIDER_<ID>_RUNNER=external`. The app does not try to disguise
+  itself as a browser to get past those pages.
   | `PROVIDER_<ID>_RUNNER` | optional, `external`: Vercel skips this chain's cart and `npm run order -- run <id>` builds it from another machine (for sites that block foreign servers) |
 
   The report goes to `DIGEST_TO` through Resend, like the list emails.

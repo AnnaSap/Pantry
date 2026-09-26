@@ -18,19 +18,19 @@ const stub = (routes, calls = []) => async (url, init) => {
 };
 
 test('registry: ids, enablement from env, runner placement', () => {
-  assert.deepEqual(Object.keys(PROVIDERS).sort(), ['hazihinam', 'ramilevy', 'shufersal', 'tivtaam', 'yochananof']);
+  assert.deepEqual(Object.keys(PROVIDERS).sort(), ['hazihinam', 'keshetteamim', 'osherad', 'ramilevy', 'shufersal', 'tivtaam', 'yochananof']);
   assert.equal(providerById('nope'), null);
   const env = { PROVIDER_TIVTAAM_USER: 'u', PROVIDER_TIVTAAM_PASS: 'p', PROVIDER_RAMILEVY_USER: 'x' };
   assert.equal(isEnabled(tivtaam, env), true);
   assert.equal(modeFor(tivtaam, env), 'account');
   assert.equal(modeFor(ramilevy, env), 'guest', 'an account needs both user and pass; without, guest');
-  assert.deepEqual(enabledProviders(env).map(p => p.id), ['tivtaam', 'ramilevy', 'shufersal', 'yochananof', 'hazihinam']);
+  assert.deepEqual(enabledProviders(env).map(p => p.id), ['tivtaam', 'ramilevy', 'shufersal', 'yochananof', 'hazihinam', 'keshetteamim', 'osherad']);
   assert.deepEqual(credsFor(tivtaam, env), { user: 'u', pass: 'p' });
   assert.equal(runnerFor(tivtaam, env), 'vercel');
   assert.equal(runnerFor(tivtaam, { ...env, PROVIDER_TIVTAAM_RUNNER: 'External' }), 'external');
   assert.deepEqual(providerSummary(env).find(p => p.id === 'tivtaam'), { id: 'tivtaam', name: 'טיב טעם', site: 'https://www.tivtaam.co.il', enabled: true, mode: 'account', runner: 'vercel' });
   // Without credentials Tiv Taam still prices the list as a guest; Rami Levy can't.
-  assert.deepEqual(providerSummary({}).map(p => [p.id, p.mode, p.enabled]), [['tivtaam', 'guest', true], ['ramilevy', 'guest', true], ['shufersal', 'guest', true], ['yochananof', 'guest', true], ['hazihinam', 'guest', true]]);
+  assert.deepEqual(providerSummary({}).map(p => [p.id, p.mode, p.enabled]), [['tivtaam', 'guest', true], ['ramilevy', 'guest', true], ['shufersal', 'guest', true], ['yochananof', 'guest', true], ['hazihinam', 'guest', true], ['keshetteamim', 'guest', true], ['osherad', 'guest', true]]);
   assert.equal(modeFor(tivtaam, { PROVIDER_TIVTAAM_GUEST: '0' }), 'off');
   assert.throws(() => validateProvider({ id: 'x', name: 'X', site: 's' }), /cartUrl must be a function/);
   assert.throws(() => validateProvider({ ...tivtaam, id: 'Bad-Id' }), /lowercase/);

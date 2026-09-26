@@ -6,6 +6,8 @@ import { autoPin } from '../lib/ordering/pick.js';
 
 // The pin screen: which product each pantry item is at each provider.
 //   GET  /api/products?pins=1                      every pin, keyed "provider:item_id"
+//   GET  /api/products?probe=1                     can this server reach each chain? (a one-item
+//                                                  search per chain, no account involved)
 //   GET  /api/products?provider=tivtaam&q=חלב 3%   the provider's catalog (no account needed)
 //   POST {action:'pin', provider, item_id, product:{productId,name,price,soldBy,weightStepKg,meta}, query, grams}
 //   POST {action:'unpin', provider, item_id}
@@ -37,6 +39,20 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       if (req.query?.pins) return res.status(200).json({ pins: await pins(), providers: providerSummary() });
+      if (req.query?.probe) {
+        const results = await Promise.all(providerSummary().filter(p => p.enabled).map(async s => {
+          const p = providerById(s.id);
+          const t0 = Date.now();
+          try {
+            const delivery = await deliveryFor(p);
+            const found = await p.search('חלב', { limit: 3, delivery });
+            return { id: p.id, name: p.name, ok: true, ms: Date.now() - t0, branch: delivery?.branchName || null, sample: found[0]?.name || null, results: found.length };
+          } catch (e) {
+            return { id: p.id, name: p.name, ok: false, ms: Date.now() - t0, blocked: e.code === 'blocked', error: String(e.message).slice(0, 200) };
+          }
+        }));
+        return res.status(200).json({ region: process.env.VERCEL_REGION || null, results });
+      }
       const p = providerById(String(req.query?.provider || ''));
       if (!p) return res.status(400).json({ error: 'unknown provider' });
       const q = cleanName(req.query?.q);

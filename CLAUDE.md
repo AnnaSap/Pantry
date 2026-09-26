@@ -116,6 +116,20 @@ docs/plans/         implementation plans, committed (see Conventions)
   `item/getItemsBySearch`, `item/addItemToCart {ItemId, Quantity (kg for Type 2), Type 1|2,
   IsCalculateCart}`, `item/getItemsInCart`, `order/cartSummary` (delivery fee 35.9, minimum
   order 499.9 seen on 2026-09-26).
+- **Keshet Teamim** (`keshetteamim`) and **Osher Ad** (`osherad`): priced from the price-transparency
+  portal `https://url.publishedprices.co.il` (`lib/providers/pricefiles.js`; usernames `keshet`
+  and `osherad`, no password; chains 7290785400000 and 7290103152017). Login page → `csrftoken`
+  meta + cookie, `POST /login/user`, `POST /file/json/dir` (DataTables params), `GET /file/d/<name>`.
+  `Stores…xml` is UTF-16; `PriceFull…gz` is UTF-8 with a BOM, ~0.5–1 MB gz per store, cached in
+  memory for 6 h. Keshet Teamim's own shop is SelfPoint retailer 1219 behind a Cloudflare
+  challenge; Victory's shop likewise (retailer id unknown) — see the note below.
+- **Bot protection.** Some sites answer servers with a challenge page. `jsonFetch` detects it
+  (`code: 'blocked'`) and the run reports it; the app never spoofs TLS fingerprints or uses
+  stealth automation to get past it (declined 2026-09-26). The legitimate route for such a chain
+  is its published price files, or `PROVIDER_<ID>_RUNNER=external` from a home machine.
+- `GET /api/products?probe=1` (and the tab's "בדיקת חיבור לסופרים מהשרת" button) reaches every
+  enabled chain once from the server, so production reachability is visible without a run.
+  `vercel.json` pins functions to `fra1` (closest region to Israel).
 - Adding a chain: create `lib/providers/<id>.js` exporting `{id, name, site, cartUrl,
   resolveDelivery, search, login, setCart}` (shape in tivtaam.js), add it to the list in
   `lib/providers/index.js`, add fixtures + tests, document its env vars in README.

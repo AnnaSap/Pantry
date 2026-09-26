@@ -12,6 +12,10 @@
 > (2) Rami Levy prices from its public catalog as a guest; (3) three more chains — Shufersal
 > (catalog), Yochananof (Magento guest cart), Hatzi Hinam (anonymous-token guest cart with the
 > site's delivery fee and minimum order). All five verified in one local run.
+> Then: a shared SelfPoint factory (`selfpoint.js`), a `blocked` error for bot-protection pages,
+> a server-side reachability probe, `fra1` region, and two chains from the official
+> price-transparency portal (Keshet Teamim, Osher Ad — `pricefiles.js`). Spoofing TLS fingerprints
+> / stealth automation to get past Cloudflare on Victory and Keshet Teamim was declined.
 
 ## Context
 
