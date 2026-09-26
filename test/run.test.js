@@ -228,3 +228,46 @@ test('the deadline guard leaves the run waiting instead of being cut off', { ski
     assert.deepEqual(await r2.continueRun(id), { ok: true, finished: true });
   } finally { await sql.end(); }
 });
+
+test('browser providers wait for the browser runner, which builds them through the page with the page\'s session', { skip }, async () => {
+  const sql = await freshDb();
+  try {
+    await seedItems(sql, [{ id: 'milk', name: 'חלב', baseline: 2, qty: 0 }]);
+    await pin(sql, 'home', 'milk', 'm1');
+    await pin(sql, 'away', 'milk', 'm2');
+    const home = fakeProvider('home');
+    const away = fakeProvider('away');
+    for (const p of [home, away]) p.browser = { home: 'https://' + p.id + '.test/' };
+    // What lib/browser.js createBrowser hands the runner: a page fetchFn and the page's session.
+    const opened = [];
+    const pageFetchFn = async () => {};
+    const browser = {
+      async open(p) {
+        opened.push(p.id);
+        return { fetchFn: pageFetchFn, session: async delivery => (p.id === 'home' ? { token: 'from-page', branchId: delivery.branchId } : null) };
+      },
+    };
+    const benv = { ...env, PROVIDER_HOME_RUNNER: 'browser', PROVIDER_AWAY_RUNNER: 'browser' };
+    const onVercel = createRunner({ sql, providers: { home, away }, env: benv, report: async () => ({ ok: true }), log: { error() {} } });
+    const { id } = await onVercel.startRun();
+    assert.deepEqual(await onVercel.continueRun(id, { runner: 'vercel' }), { ok: true, finished: false });
+    let d = await onVercel.getRun(id);
+    assert.deepEqual(d.providers.map(p => [p.provider, p.status, p.runner]), [['away', 'pending', 'browser'], ['home', 'pending', 'browser']]);
+
+    const atHome = createRunner({ sql, providers: { home, away }, env: benv, browser, report: async () => ({ ok: true }), log: { error() {} } });
+    assert.deepEqual(await atHome.continueRun(id, { runner: 'browser' }), { ok: true, finished: true });
+    d = await atHome.getRun(id);
+    const st = Object.fromEntries(d.providers.map(p => [p.provider, p]));
+    assert.deepEqual(opened, ['away', 'home']);
+    assert.equal(st.home.status, 'done');
+    assert.equal(home.calls.some(c => c[0] === 'login'), false, 'the page\'s session, no sign-in');
+    assert.equal(home.calls.find(c => c[0] === 'setCart')[1][0].productId, 'm1');
+    assert.equal(st.away.status, 'skipped');
+    assert.match(st.away.error, /לא מחוברים לפייק away בדפדפן/);
+
+    // A browser row reached without a browser (runner 'browser' asked of the wrong process) fails clearly.
+    const again = await onVercel.startRun();
+    assert.deepEqual(await onVercel.continueRun(again.id, { runner: 'browser' }), { ok: true, finished: true });
+    assert.ok((await onVercel.getRun(again.id)).providers.every(p => p.status === 'failed' && /מהדפדפן/.test(p.error)));
+  } finally { await sql.end(); }
+});

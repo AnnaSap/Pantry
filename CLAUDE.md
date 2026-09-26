@@ -31,6 +31,7 @@ lib/pantry.js       sql, authorize, categories, shoppingList
 lib/otp.js          extractCode / storeCode / waitForCode over otp_codes
 lib/providers/      one file per supermarket chain + index.js registry (+ http.js helper)
 lib/ordering/       run.js (the runner, dependency-injected) and report.js (the email)
+lib/browser.js      the browser runner: fetch inside a signed-in Chrome tab (CLI only, playwright-core)
 lib/weights.js      units → kg for produce, default unit weights
 lib/delivery.js     DELIVERY_* env vars → address
 db/migrate.js       migration runner; db/migrations/NNNN_name.sql (plain SQL, idempotent)
@@ -118,6 +119,22 @@ docs/plans/         implementation plans, committed (see Conventions)
   calls in the browser. The app sends the field empty and relays the site's answer; it never solves
   or spoofs a captcha (same stance as bot protection). Rami Levy is known to insist (422) → the
   token hand-over is the way in there.
+- **Browser runner** (`lib/browser.js`, `PROVIDER_<ID>_RUNNER=browser`): the chain is built from
+  the CLI through a visible Chrome (persistent profile `~/.pantry/browser`) the household signed
+  in to by hand. `pageFetch(page)` is a `fetchFn` running `fetch()` in the chain's tab (default
+  credentials — `include` breaks CORS on api.yochananof.co.il), `withFetch` (providers/index.js) binds it into every
+  provider call, and each account chain's `browser: { home, session(ctx, p) }` reads the page's
+  session: SelfPoint / Yochananof from the `authorization` header of the site's own requests,
+  Rami Levy from `localStorage.ramilevy.authuser.user.token`, Shufersal and Hatzi Hinam are
+  cookie sessions (`/my-account`; `user/info`, calls sent without a bearer). A runner-`browser`
+  chain is in account mode with no credentials. Signed out → the CLI waits for Enter, else
+  `skipped`. Only `scripts/` imports lib/browser.js, so it stays out of the Vercel bundle.
+  Same stance as below: no stealth, no captcha solving; Keshet Teamim's Cloudflare blocked the
+  automated Chrome after a few visits on 2026-09-26 (reported as `blocked`). Errors from a browser
+  chain go through `explainBrowserError(e, p, step)` → one Hebrew line (blocked / page timeout /
+  closed tab / network / other + code, HTTP status); `npm run order -- browser` reports it per chain
+  and goes on to the next (stack only with `DEBUG=1`). Pages wait for `domcontentloaded`, `load`
+  gets 15 s of grace (Tiv Taam's full load timed out after 60 s).
 - Stale runs: heartbeat older than 3 min → `stale`; the app offers "המשך" which re-enters
   `continueRun`. `setCart` always replaces the provider's cart, so re-running is safe.
 
