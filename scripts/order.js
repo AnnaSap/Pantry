@@ -20,7 +20,7 @@
 // Reads .env.local (POSTGRES_URL, PROVIDER_*, DELIVERY_*, RESEND_*).
 
 import { createInterface } from 'node:readline/promises';
-import { PROVIDERS, providerById, providerSummary, credsFor, runnerFor, withFetch } from '../lib/providers/index.js';
+import { PROVIDERS, providerById, providerSummary, credsFor, runnerFor, isEnabled, withFetch } from '../lib/providers/index.js';
 import { deliveryAddress, addressText } from '../lib/core/delivery.js';
 import { createBrowser, explainBrowserError } from '../lib/ordering/browser.js';
 
@@ -101,7 +101,7 @@ try {
       });
       break;
     case 'browser': {
-      const ids = args.length ? args : Object.keys(PROVIDERS).filter(id => runnerFor(PROVIDERS[id]) === 'browser');
+      const ids = args.length ? args : Object.keys(PROVIDERS).filter(id => isEnabled(PROVIDERS[id]) && runnerFor(PROVIDERS[id]) === 'browser');
       if (!ids.length) { console.error('no provider has PROVIDER_<ID>_RUNNER=browser — name one: npm run order -- browser <id>'); process.exitCode = 1; break; }
       const address = deliveryAddress();
       // One chain failing (blocked, slow, closed tab) doesn't stop the others.

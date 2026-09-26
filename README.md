@@ -249,6 +249,7 @@ order on the supermarket's site. Nothing is ordered by the app itself.
   | Variable | Value |
   | --- | --- |
   | `PROVIDER_<ID>_USER`, `PROVIDER_<ID>_PASS` | the household's account on that chain → account mode |
+  | `PROVIDER_<ID>_ENABLED=false` | switch the chain off entirely, whatever else is set (also `0` / `no` / `off`); its credentials can stay |
   | `PROVIDER_<ID>_GUEST=0` | turn the chain's no-account mode off (the chain is then off until an account is set) |
   | `PROVIDER_<ID>_RUNNER=external` | Vercel skips this chain's cart and `npm run order -- run <id>` builds it from another machine (for sites that block foreign servers) |
   | `PROVIDER_<ID>_RUNNER=browser` | the chain is built **through a Chrome on your computer that you signed in to** (see *Ordering from a browser at home* below); no `USER`/`PASS` needed, it runs in account mode |

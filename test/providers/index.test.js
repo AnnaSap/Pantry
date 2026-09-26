@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PROVIDERS, providerById, isEnabled, enabledProviders, runnerFor, credsFor, validateProvider, providerSummary, modeFor, fulfillmentOf } from '../../lib/providers/index.js';
+import { PROVIDERS, providerById, isEnabled, isDisabled, enabledProviders, runnerFor, credsFor, validateProvider, providerSummary, modeFor, fulfillmentOf } from '../../lib/providers/index.js';
 import tivtaam from '../../lib/providers/tivtaam.js';
 import ramilevy from '../../lib/providers/ramilevy.js';
 import keshetteamim, { shop as keshetShop, files as keshetFiles } from '../../lib/providers/keshetteamim.js';
@@ -21,6 +21,13 @@ test('registry: ids, enablement from env, runner placement', () => {
   // Without credentials Tiv Taam still prices the list as a guest; Rami Levy can't.
   assert.deepEqual(providerSummary({}).map(p => [p.id, p.mode, p.enabled]), [['tivtaam', 'guest', true], ['ramilevy', 'guest', true], ['shufersal', 'guest', true], ['yochananof', 'guest', true], ['hazihinam', 'guest', true], ['keshetteamim', 'guest', true], ['victory', 'guest', true], ['osherad', 'guest', true]]);
   assert.equal(modeFor(tivtaam, { PROVIDER_TIVTAAM_GUEST: '0' }), 'off');
+  // ENABLED=false switches a chain off even with credentials; anything else leaves it alone.
+  const yoAccount = { PROVIDER_YOCHANANOF_USER: 'u', PROVIDER_YOCHANANOF_PASS: 'p' };
+  for (const v of ['false', 'FALSE', '0', 'no', ' off ']) assert.equal(modeFor(PROVIDERS.yochananof, { ...yoAccount, PROVIDER_YOCHANANOF_ENABLED: v }), 'off', v);
+  for (const v of ['', 'true', '1']) assert.equal(isDisabled(PROVIDERS.yochananof, { PROVIDER_YOCHANANOF_ENABLED: v }), false, v);
+  assert.equal(modeFor(PROVIDERS.yochananof, { ...yoAccount, PROVIDER_YOCHANANOF_ENABLED: 'true' }), 'account');
+  assert.deepEqual(enabledProviders({ PROVIDER_YOCHANANOF_ENABLED: 'false' }).map(p => p.id).includes('yochananof'), false);
+  assert.equal(providerSummary({ PROVIDER_YOCHANANOF_ENABLED: 'false' }).find(p => p.id === 'yochananof').enabled, false);
   // Osher Ad has nothing to sign in to; Keshet Teamim becomes its SelfPoint shop with an account.
   assert.equal(modeFor(osherad, { PROVIDER_OSHERAD_USER: 'u', PROVIDER_OSHERAD_PASS: 'p' }), 'guest');
   const kt = { PROVIDER_KESHETTEAMIM_USER: 'u', PROVIDER_KESHETTEAMIM_PASS: 'p' };
