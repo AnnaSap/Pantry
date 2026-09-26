@@ -245,6 +245,7 @@ order on the supermarket's site. Nothing is ordered by the app itself.
   | `PROVIDER_<ID>_USER`, `PROVIDER_<ID>_PASS` | the household's account on that chain → account mode |
   | `PROVIDER_<ID>_GUEST=0` | turn the chain's no-account mode off (the chain is then off until an account is set) |
   | `PROVIDER_<ID>_RUNNER=external` | Vercel skips this chain's cart and `npm run order -- run <id>` builds it from another machine (for sites that block foreign servers) |
+  | `PROVIDER_<ID>_RUNNER=browser` | the chain is built **through a Chrome on your computer that you signed in to** (see *Ordering from a browser at home* below); no `USER`/`PASS` needed, it runs in account mode |
 
   `<ID>` is the chain id in upper case. What each chain does in each mode:
 
@@ -275,6 +276,32 @@ order on the supermarket's site. Nothing is ordered by the app itself.
   with `PROVIDER_<ID>_RUNNER=external`. The app does not try to disguise
   itself as a browser to get past those pages, and it does not fill in
   captchas.
+
+- *Ordering from a browser at home* — the most reliable way to get the
+  household's **own** carts filled: no captcha, SMS relay or blocked server
+  in the way, because you sign in yourself, once, in a real Chrome.
+  1. `npm install` on the home computer (it brings `playwright-core`; Google
+     Chrome must be installed — or `npx playwright-core install chromium` and
+     `PANTRY_BROWSER_CHANNEL=chromium`), `vercel env pull .env.local`.
+  2. Set `PROVIDER_<ID>_RUNNER=browser` for each chain you have an account on
+     (in `.env.local` and in Vercel, so the app leaves those chains to you).
+  3. `npm run order -- browser` opens Chrome with a tab per chain and says
+     where you are signed in; sign in in each tab (captchas and SMS codes are
+     yours to type), then press Enter. The profile (`~/.pantry/browser`,
+     `PANTRY_BROWSER_PROFILE`) keeps you signed in for the next runs — it
+     holds live sessions, so keep it private.
+  4. To order: `npm run order -- start` builds every chain's cart (the browser
+     ones in Chrome, the rest as usual) and emails the report. A run started
+     from the app shows those chains as "ממתין להרצה מהמחשב בבית" until
+     `npm run order -- run <id>` picks it up. A chain you are signed out of
+     waits for you to sign in in its tab (Enter) or is skipped (`s`).
+
+  The run calls each site's own API from inside its tab, so it goes out as
+  your signed-in browser from your connection. It is an ordinary visible
+  Chrome: nothing hides the automation and nothing solves captchas. A site
+  that refuses it anyway is reported as blocked (Keshet Teamim's Cloudflare
+  did, on 2026-09-26, after a few automated visits); open it in the tab, and
+  if it loads there, run again.
 
 - *SMS codes* — Rami Levy (and Yochananof, if you prefer its phone sign-in)
   text a one-time code to the account's phone. The phone forwards it:

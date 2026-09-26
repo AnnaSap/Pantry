@@ -9,12 +9,20 @@
 //   npm run order -- run <id>                   continue a run (also the way an
 //                                               "external" runner builds its provider's cart)
 //   npm run order -- status <id>
+//   npm run order -- browser [id…]              open Chrome on the chains built from the browser
+//                                               (PROVIDER_<ID>_RUNNER=browser), say where the
+//                                               household is signed in, wait while it signs in
+//
+// start and run also build the browser chains: Chrome opens with its own
+// profile (~/.pantry/browser), and a chain that isn't signed in waits for
+// Enter while the household signs in in its tab.
 //
 // Reads .env.local (POSTGRES_URL, PROVIDER_*, DELIVERY_*, RESEND_*).
 
 import { createInterface } from 'node:readline/promises';
-import { PROVIDERS, providerById, providerSummary, credsFor } from '../lib/providers/index.js';
+import { PROVIDERS, providerById, providerSummary, credsFor, runnerFor, withFetch } from '../lib/providers/index.js';
 import { deliveryAddress, addressText } from '../lib/delivery.js';
+import { createBrowser } from '../lib/browser.js';
 
 const [cmd, ...args] = process.argv.slice(2);
 const out = v => console.log(JSON.stringify(v, null, 2));
@@ -25,11 +33,23 @@ function provider(id) {
   return p;
 }
 
+const ask = async q => {
+  const rl = createInterface({ input: process.stdin, output: process.stderr });
+  try { return (await rl.question(q)).trim(); } finally { rl.close(); }
+};
+
+// Chrome opens only when a browser chain is reached. A chain that isn't
+// signed in waits for the household: Enter looks again, "s" skips it.
+const browser = createBrowser({
+  log: { info: m => console.error(m) },
+  onSignedOut: async p => (await ask(`לא מחוברים ל${p.name}. התחברו בלשונית שנפתחה ולחצו Enter (או s לדלג): `)).toLowerCase() !== 's',
+});
+
 async function withDb(fn) {
   if (!process.env.POSTGRES_URL) { console.error('POSTGRES_URL is not set'); process.exit(1); }
   const { sql } = await import('../lib/pantry.js');
   const { createRunner } = await import('../lib/ordering/run.js');
-  try { await fn(createRunner({ sql }), sql); } finally { await sql.end(); }
+  try { await fn(createRunner({ sql, browser }), sql); } finally { await sql.end(); }
 }
 
 try {
@@ -50,13 +70,7 @@ try {
       const p = provider(args[0]);
       const delivery = await p.resolveDelivery(deliveryAddress());
       // A chain that signs in with an SMS code gets it from this terminal.
-      const otp = {
-        configured: true,
-        wait: async () => {
-          const rl = createInterface({ input: process.stdin, output: process.stderr });
-          try { return (await rl.question('הקוד מה-SMS: ')).trim(); } finally { rl.close(); }
-        },
-      };
+      const otp = { configured: true, wait: () => ask('הקוד מה-SMS: ') };
       const s = await p.login(credsFor(p), delivery, { otp });
       const mask = v => (typeof v === 'string' && v.length > 8 ? v.slice(0, 8) + '…' : v);
       out({ ...s, token: mask(s.token), cookies: s.cookies ? '(' + Object.keys(s.cookies).length + ' cookies)' : undefined, ecomtoken: mask(s.ecomtoken) });
@@ -67,24 +81,41 @@ try {
         const started = await r.startRun({ startedBy: 'cli' });
         if (started.error) { console.error('cannot start:', started); process.exitCode = 1; return; }
         console.log('run', started.id);
-        for (const runner of ['vercel', 'external']) out(await r.continueRun(started.id, { runner }));
+        for (const runner of ['vercel', 'external', 'browser']) out(await r.continueRun(started.id, { runner }));
         out(await r.getRun(started.id));
       });
       break;
     case 'run':
       await withDb(async r => {
-        for (const runner of [process.env.RUNNER || 'external', 'vercel']) out(await r.continueRun(args[0], { runner }));
+        for (const runner of new Set([process.env.RUNNER || 'external', 'browser', 'vercel'])) out(await r.continueRun(args[0], { runner }));
         out(await r.getRun(args[0]));
       });
       break;
+    case 'browser': {
+      const ids = args.length ? args : Object.keys(PROVIDERS).filter(id => runnerFor(PROVIDERS[id]) === 'browser');
+      if (!ids.length) { console.error('no provider has PROVIDER_<ID>_RUNNER=browser — name one: npm run order -- browser <id>'); process.exitCode = 1; break; }
+      const address = deliveryAddress();
+      for (const id of ids) {
+        const p = provider(id);
+        if (!p.browser) { console.error(`${id}: no browser support`); continue; }
+        const b = await browser.open(p);
+        const delivery = await withFetch(p, b.fetchFn).resolveDelivery(address);
+        const s = await b.session(delivery);
+        console.log(`${p.name}: ${s ? 'מחוברים' : 'לא מחוברים'}${delivery?.branchName ? ' · ' + delivery.branchName : ''}`);
+      }
+      await ask('Enter לסגירת הדפדפן: ');
+      break;
+    }
     case 'status':
       await withDb(async r => out(args[0] ? await r.getRun(args[0]) : await r.listRuns(10)));
       break;
     default:
-      console.error('usage: npm run order -- providers | search <provider> <q> | delivery <provider> | login <provider> | start | run <id> | status [id]');
+      console.error('usage: npm run order -- providers | search <provider> <q> | delivery <provider> | login <provider> | start | run <id> | status [id] | browser [id…]');
       process.exit(1);
   }
 } catch (e) {
   console.error(e);
   process.exitCode = 1;
+} finally {
+  await browser.close();
 }

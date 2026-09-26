@@ -554,6 +554,8 @@ function setWeight(id) {
 
 // ── הזמנות: טעינה ופעולות ─────────────────────────────────────────────────
 const PROVIDER_STATUS = { pending: 'ממתין', login: 'מתחבר…', cart: 'בונה עגלה…', pricing: 'מתמחר…', done: 'העגלה מוכנה', failed: 'נכשל', skipped: 'דולג' };
+// A chain built off Vercel (RUNNER=external | browser) waits for `npm run order` at home.
+const provStatus = p => p.status === 'pending' && p.runner && p.runner !== 'vercel' ? 'ממתין להרצה מהמחשב בבית' : (PROVIDER_STATUS[p.status] || p.status);
 const ITEM_STATUS = { matched: 'בעגלה', unpinned: 'לא נבחר מוצר', needs_weight: 'חסר משקל ליחידה', out_of_stock: 'אזל מהמלאי', not_found: 'המוצר לא נמצא', error: 'שגיאה' };
 const RUN_STATUS = { running: 'רצה…', done: 'הושלמה', failed: 'נכשלה', stale: 'נעצרה' };
 const money = n => n == null ? '—' : '₪' + Number(n).toFixed(2);
@@ -1001,7 +1003,7 @@ function orders() {
     ${O.runs.length ? '<ul>' + O.runs.map(r => `
       <li class="row" onclick="openRun('${r.id}')">
         <div class="name">${esc(runDate(r.started_at))}
-          <div class="levels">${r.providers.map(p => esc(provName(p.provider)) + ' ' + (p.status === 'done' ? money(p.total) : (PROVIDER_STATUS[p.status] || p.status))).join(' · ')}</div>
+          <div class="levels">${r.providers.map(p => esc(provName(p.provider)) + ' ' + (p.status === 'done' ? money(p.total) : provStatus(p))).join(' · ')}</div>
         </div>
         <div class="min ${r.status === 'failed' ? 'bad' : ''}">${RUN_STATUS[r.status] || r.status}</div>
       </li>`).join('') + '</ul>' : '<div class="cat-empty">עוד לא הייתה הזמנה אוטומטית</div>'}
@@ -1036,7 +1038,7 @@ function providerBlock(p, items, best) {
   return `<div class="prov ${best ? 'best' : ''}">
     <div class="cat">
       <span>${esc(provName(p.provider))}${p.branch ? ' · ' + esc(p.branch) : ''}${best ? ' · הכי זול' : ''}</span>
-      <span class="count ${p.status === 'failed' ? 'warn' : ''}">${PROVIDER_STATUS[p.status] || p.status}${p.status !== 'done' && p.step ? ' · ' + esc(p.step) : ''}</span>
+      <span class="count ${p.status === 'failed' ? 'warn' : ''}">${provStatus(p)}${p.status !== 'done' && p.step ? ' · ' + esc(p.step) : ''}</span>
     </div>
     ${p.error ? `<div class="cart-note ${p.status === 'failed' || p.status === 'skipped' ? 'bad' : ''}">${esc(p.error)}</div>` : ''}
     ${p.status !== 'done' ? '' : `
