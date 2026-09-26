@@ -1,0 +1,146 @@
+{
+ "total": 2262,
+ "products": [
+  {
+   "id": 19256077,
+   "names": {
+    "1": {
+     "short": "חלב מועשר 3% 1 ליטר רמת הגולן\n",
+     "long": "חלב מועשר 3% 1 ליטר רמת הגולן\n"
+    },
+    "2": {
+     "short": "חלב מועשר סיבים תזונ",
+     "long": "חלב מועשר סיבים תזונ"
+    }
+   },
+   "branch": {
+    "id": 937,
+    "isForSaleExternal": false,
+    "taxAmount": 0.18,
+    "regularPrice": 11.2,
+    "isEbtEligible": false,
+    "isEbtCashEligible": false,
+    "isActive": false,
+    "markupPercentage": 0,
+    "isOutOfStock": false,
+    "isVisible": false,
+    "missingCounter": 0,
+    "isVisibleByExternal": false,
+    "isProductPickedByRobot": false,
+    "isFamilyPickedByRobot": false,
+    "isForSaleOnline": null,
+    "branchProductId": 50256369,
+    "aisleId": 5526,
+    "aisleName": "מקרר חלב",
+    "aisleSort": 31
+   },
+   "isWeighable": false,
+   "soldBy": null,
+   "unitResolution": 1,
+   "unitOfMeasure": {
+    "id": 6,
+    "defaultName": "ליטר",
+    "names": {
+     "1": "ליטר",
+     "2": "Liter",
+     "4": "литр"
+    }
+   },
+   "weight": 1,
+   "numberOfItems": 1,
+   "barcode": null,
+   "image": {
+    "url": "https://d226b0iufwcjmj.cloudfront.net/gs1-products/1062/{{size}}/7290019790150-984177/7290019790150/2025-09-04T11-25-40-772Z.{{extension||'jpg'}}"
+   },
+   "productId": 7676596,
+   "retailerId": 1062,
+   "family": {
+    "id": 801,
+    "names": {
+     "1": {
+      "name": "חלב בקרטון, בקבוק"
+     },
+     "2": {
+      "name": "Milk Bottles"
+     },
+     "4": {
+      "name": "Молоко в упаковке"
+     }
+    }
+   }
+  },
+  {
+   "id": 12886749,
+   "names": {
+    "1": {
+     "short": "חלב 3% מהדרין בקבוק",
+     "long": "חלב 3% מהדרין בקבוק"
+    },
+    "2": {
+     "short": "חלב בבקבוק 3% מהדרין",
+     "long": "חלב בבקבוק 3% מהדרין"
+    },
+    "4": {
+     "long": "Молоко 3% в бутылках",
+     "short": "Молоко 3% в бутылках"
+    }
+   },
+   "branch": {
+    "id": 937,
+    "isForSaleExternal": false,
+    "taxAmount": 0.18,
+    "regularPrice": 7.28,
+    "isEbtEligible": false,
+    "isEbtCashEligible": false,
+    "isActive": false,
+    "markupPercentage": 0,
+    "isOutOfStock": false,
+    "isVisible": false,
+    "missingCounter": 4,
+    "outOfStockDate": "2024-02-29T12:19:39.187Z",
+    "isProductPickedByRobot": false,
+    "isFamilyPickedByRobot": false,
+    "outOfStockShowUntilDate": "2024-03-30T12:19:39.187Z",
+    "isForSaleOnline": null,
+    "branchProductId": 22607719,
+    "aisleId": 5526,
+    "aisleName": "מקרר חלב",
+    "aisleSort": 31
+   },
+   "isWeighable": false,
+   "soldBy": null,
+   "unitResolution": 1,
+   "unitOfMeasure": {
+    "id": 6,
+    "defaultName": "ליטר",
+    "names": {
+     "1": "ליטר",
+     "2": "Liter",
+     "4": "литр"
+    }
+   },
+   "weight": 1,
+   "numberOfItems": 1,
+   "barcode": null,
+   "image": {
+    "url": "https://d226b0iufwcjmj.cloudfront.net/gs1-products/1062/{{size}}/7290110328887.{{extension||'jpg'}}?_a=1641304900142"
+   },
+   "productId": 4724527,
+   "retailerId": 1062,
+   "family": {
+    "id": 801,
+    "names": {
+     "1": {
+      "name": "חלב בקרטון, בקבוק"
+     },
+     "2": {
+      "name": "Milk Bottles"
+     },
+     "4": {
+      "name": "Молоко в упаковке"
+     }
+    }
+   }
+  }
+ ]
+}
