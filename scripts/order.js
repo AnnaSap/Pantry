@@ -3,7 +3,8 @@
 //   npm run order -- providers                  what's configured
 //   npm run order -- search tivtaam "חלב 3%"     the provider's catalog
 //   npm run order -- delivery tivtaam           which branch serves DELIVERY_*
-//   npm run order -- login tivtaam              try the credentials (prints the session shape)
+//   npm run order -- login tivtaam              try the credentials (prints the session shape;
+//                                               an SMS-code chain asks for the code here)
 //   npm run order -- start                      snapshot the shopping list and build every cart here
 //   npm run order -- run <id>                   continue a run (also the way an
 //                                               "external" runner builds its provider's cart)
@@ -11,14 +12,15 @@
 //
 // Reads .env.local (POSTGRES_URL, PROVIDER_*, DELIVERY_*, RESEND_*).
 
-import { PROVIDERS, providerSummary, credsFor } from '../lib/providers/index.js';
+import { createInterface } from 'node:readline/promises';
+import { PROVIDERS, providerById, providerSummary, credsFor } from '../lib/providers/index.js';
 import { deliveryAddress, addressText } from '../lib/delivery.js';
 
 const [cmd, ...args] = process.argv.slice(2);
 const out = v => console.log(JSON.stringify(v, null, 2));
 
 function provider(id) {
-  const p = PROVIDERS[id];
+  const p = providerById(id);
   if (!p) { console.error(`unknown provider "${id}" — one of: ${Object.keys(PROVIDERS).join(', ')}`); process.exit(1); }
   return p;
 }
@@ -47,8 +49,17 @@ try {
     case 'login': {
       const p = provider(args[0]);
       const delivery = await p.resolveDelivery(deliveryAddress());
-      const s = await p.login(credsFor(p), delivery);
-      out({ ...s, token: s.token ? s.token.slice(0, 8) + '…' : null });
+      // A chain that signs in with an SMS code gets it from this terminal.
+      const otp = {
+        configured: true,
+        wait: async () => {
+          const rl = createInterface({ input: process.stdin, output: process.stderr });
+          try { return (await rl.question('הקוד מה-SMS: ')).trim(); } finally { rl.close(); }
+        },
+      };
+      const s = await p.login(credsFor(p), delivery, { otp });
+      const mask = v => (typeof v === 'string' && v.length > 8 ? v.slice(0, 8) + '…' : v);
+      out({ ...s, token: mask(s.token), cookies: s.cookies ? '(' + Object.keys(s.cookies).length + ' cookies)' : undefined, ecomtoken: mask(s.ecomtoken) });
       break;
     }
     case 'start':

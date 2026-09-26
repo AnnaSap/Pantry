@@ -143,7 +143,7 @@ test('migration 0005 drops the flag, keeps hand-marked items on the list, and ad
               ('m', 'חלב', 1, 2, 0, '', 'daily', 'dairy', true, 2),      -- really missing
               ('ok', 'סוכר', 2, 4, 4, '', 'weekly', 'food', false, 3),
               ('bad', 'ישן', 3, 1, 2, '', 'weekly', 'food', false, 4)`;  // predates the clamping
-    assert.deepEqual(await migrate(sql, { log: () => {} }), ['0005_derived_missing.sql']);
+    assert.equal((await migrate(sql, { log: () => {} }))[0], '0005_derived_missing.sql', 'the next migration to apply is 0005 (later ones follow)');
     const cols = (await sql`select column_name from information_schema.columns where table_name = 'items'`).map(r => r.column_name);
     assert.ok(!cols.includes('missing'));
     const rows = Object.fromEntries((await readItems(sql)).map(i => [i.id, i]));

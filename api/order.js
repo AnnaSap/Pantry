@@ -30,7 +30,7 @@ function background(promise) {
 
 const errorText = {
   no_address: 'כתובת המשלוח לא הוגדרה בשרת (DELIVERY_CITY / DELIVERY_STREET / DELIVERY_HOUSE)',
-  no_providers: 'אף ספק לא הוגדר בשרת (PROVIDER_TIVTAAM_USER / _PASS)',
+  no_providers: 'אף ספק לא הוגדר בשרת (PROVIDER_<ID>_USER / _PASS, או PROVIDER_<ID>_GUEST שונה מ-0)',
   empty: 'רשימת הקניות ריקה',
   running: 'כבר רצה הזמנה',
 };

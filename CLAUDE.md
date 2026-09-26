@@ -26,7 +26,9 @@ api/state.js        GET state / POST mutations (items, thresholds, unit weight)
 api/digest.js       list emails (button + weekly cron)
 api/order.js        ordering runs: start / continue / cancel / list / detail
 api/products.js     pin screen: provider catalog search, pin / unpin
+api/otp.js          the phone posts verification SMSes here (OTP_SECRET bearer)
 lib/pantry.js       sql, authorize, categories, shoppingList
+lib/otp.js          extractCode / storeCode / waitForCode over otp_codes
 lib/providers/      one file per supermarket chain + index.js registry (+ http.js helper)
 lib/ordering/       run.js (the runner, dependency-injected) and report.js (the email)
 lib/weights.js      units → kg for produce, default unit weights
@@ -89,11 +91,29 @@ docs/plans/         implementation plans, committed (see Conventions)
 - Delivery address: `DELIVERY_CITY`, `DELIVERY_STREET`, `DELIVERY_HOUSE` (+ optional
   `DELIVERY_APARTMENT/FLOOR/ENTRANCE/ZIP`). Each provider resolves its own branch and fee from it.
 - Providers are enabled by `PROVIDER_<ID>_USER` + `PROVIDER_<ID>_PASS` (mode `account`), or, for a
-  provider with `guest: true` (Tiv Taam), with no credentials at all (mode `guest`: the cart is
-  created anonymously and priced for real, but it is not the household's cart on the site;
+  provider with `guest: true` (all of them), with no credentials at all (mode `guest`: the cart is
+  created anonymously / priced from the catalog, but it is not the household's cart on the site;
   `PROVIDER_<ID>_GUEST=0` turns that off). `PROVIDER_<ID>_RUNNER=external`
   makes Vercel skip that provider's cart so `npm run order -- run <id>` builds it elsewhere
-  (for sites that block foreign IPs).
+  (for sites that block foreign IPs). `.env.example` lists every variable.
+- Provider flags read by the registry (`lib/providers/index.js`): `otp: true` — the chain signs in
+  with an SMS code, so `PROVIDER_<ID>_PHONE` + `OTP_SECRET` count as credentials (Yochananof: the
+  phone signs in; Rami Levy, `otpByEmail: true`: USER = the email, the code goes to the phone);
+  `handoverToken: true` — `PROVIDER_<ID>_TOKEN`, a session token copied from the browser, counts
+  too (Rami Levy's EcomToken); `account: false` — credentials are ignored (Osher Ad); `forMode(mode)`
+  — the provider is a different object per mode (Keshet Teamim: SelfPoint shop / price files);
+  `withMode` / `providerById(id, env)` / `enabledProviders(env)` resolve it, so never index
+  `PROVIDERS` directly when about to call a provider.
+- `login(creds, delivery, { otp, fetchFn })`: `creds` = `{user, pass, phone, token}`;
+  `otp.wait(since)` (lib/otp.js) resolves to the code the phone relayed after `since`, or null after
+  two minutes, and keeps the run heartbeat alive; `otp.configured` says whether OTP_SECRET is set.
+  A login error with code `needs_2fa` / `not_implemented` / `captcha` / `token_expired` makes the
+  runner fall back to the chain's guest mode (note stored in `order_run_providers.error`); without a
+  guest mode the provider row is `skipped`. Anything else fails the provider.
+- **Captchas.** Tiv Taam, Hatzi Hinam and Rami Levy attach a reCAPTCHA token to their sign-in
+  calls in the browser. The app sends the field empty and relays the site's answer; it never solves
+  or spoofs a captcha (same stance as bot protection). Rami Levy is known to insist (422) → the
+  token hand-over is the way in there.
 - Stale runs: heartbeat older than 3 min → `stale`; the app offers "המשך" which re-enters
   `continueRun`. `setCart` always replaces the provider's cart, so re-running is safe.
 
@@ -111,31 +131,57 @@ docs/plans/         implementation plans, committed (see Conventions)
   Bearer <token>`; login and set-area still need confirming with an account. Full call list in
   the header of `lib/providers/tivtaam.js`.
 - **Rami Levy** (`ramilevy`): catalog `POST https://www.rami-levy.co.il/api/catalog {q,store,aggs:1}`
-  is public; sign-in needs an SMS/email OTP (v2: the phone pushes the code via MacroDroid to a
-  future `POST /api/otp` + `otp_codes` table). Cart API is `POST /api/v2/cart` with Bearer +
-  `ecomtoken` headers. Cloudflare may block Vercel's IPs → run it as `external`.
+  is public. `POST https://www.rami-levy.co.il/api/v2/cart {store,isClub:0,supplyAt,items:{id:"qty"},meta:null}`
+  prices any list with NO token (weight in kg; the `is_delivery:true` line is the fee, 35.9); with
+  `EcomToken: <token>` it is the account's cart. Store + fee for the address:
+  `api/address-autocomplete/city|street` then `POST https://www-api.rami-levy.co.il/api/v2/site/supply/get-supply-date`
+  (slots per date with `storeId`, `deliveryCost`). Sign-in `POST …/site/auth/login {username:<email>,
+  password:null, recaptcha, phone, delivery_method:"sms", …}` → `otp_required` → same body +
+  `otp_code` → `{user:{token}}`; the site requires the recaptcha (verified 422) → see Captchas.
+  Cart page `/he/basket`. Cloudflare may block Vercel's IPs → run it as `external`.
 - **Shufersal** (`shufersal`): SAP Hybris. `GET https://www.shufersal.co.il/online/he/search/results?q=&limit=`
   (Accept: application/json) is public: `code`, `price.value`, `sellingMethod.code`
   (BY_UNIT / BY_PACKAGE / BY_WEIGHT, kg step = `weightIncrement`/1000), `stock.stockLevelStatus`,
-  `secondLevelCategory`, `sku`; a sku or barcode as `q` finds the exact product. No anonymous
-  cart (`cart/add` → 405) → catalog pricing only; delivery fee unknown.
+  `secondLevelCategory`, `sku`; a sku or barcode as `q` finds the exact product. The cart is the
+  storefront's own: cookie session from `GET /online/he/login` + `<meta name="_csrf">` token
+  (`CSRFToken` header on JSON POSTs, form field otherwise; without it → 405, which v1 misread as
+  "no anonymous cart"). `POST /cart/add` (JSON, kg for BY_WEIGHT), `POST /cart/remove` (empty),
+  `GET /cart/load` answer an HTML fragment: `article.miglog-prod[data-product-code][data-entry-qty]`,
+  a `dySyncCart` JSON blob with every line's total (weight in grams there), and
+  `.miglog-cart-summary-totalprice` = total incl. the delivery fee (fee = total − lines).
+  Sign-in: form POST `/online/he/j_spring_security_check` (`j_username`, `j_password`,
+  `remember-me`, `CSRFToken`) → 302 (`…?error=true` on failure); `GET /my-account` is 200 only
+  when signed in. Cart page `/online/he/cart/cartsummary`. Fixtures hold real fragments.
 - **Yochananof** (`yochananof`): Magento 2 GraphQL at `https://api.yochananof.co.il/graphql`,
   header `store: <code>` (each pick-up branch is a store view, e.g. `s79` תל אביב; `default`
-  holds nothing). `products(search:)` gives `sku`, `price_range`, `stock_status`, `by_kilo`,
-  `categories`. Guest cart: `createEmptyCart` + `addProductsToCart` (kg for `by_kilo`), priced
-  by the site. WAF blocks odd payloads. Delivery fee needs an address → unknown.
+  holds nothing, no header = `s82`). `products(search:)` gives `sku`, `price_range`, `stock_status`,
+  `by_kilo`, `categories`, `stock_item_config.qty_increments` (0.5 kg for produce). Guest cart:
+  `createEmptyCart` + `addProductsToCart` (kg for `by_kilo`; adding an existing sku accumulates;
+  the add answer's row_total lags → read the cart again). Account: `generateCustomerToken(email,
+  password)` (no store header) or `sendLoginOtpV2(mobileNumber)` + `generateCustomerTokenOtp`;
+  `Authorization: Bearer <jwt>`; `customerCart`, `removeItemFromCart(cart_item_uid)`,
+  `updateCartItems`. Pick-up only: `setShippingMethodsOnCart(instore/pickup)` makes the site price
+  the fee (15 ₪, free from 999, min order 250 on 2026-09-26); `pickup_price`,
+  `pickup_price_free_threshold`, `minimum_order_amount` are on the cart. Cart page `/checkout`.
+  WAF blocks odd payloads. Introspection is on.
 - **Hatzi Hinam** (`hazihinam`): `https://shop.hazi-hinam.co.il/proxy/api/`. `general/init` gives an
   anonymous bearer token that owns a guest cart. Every POST body is `{Object:{…}}` (+`Paging`).
   `item/getItemsBySearch`, `item/addItemToCart {ItemId, Quantity (kg for Type 2), Type 1|2,
-  IsCalculateCart}`, `item/getItemsInCart`, `order/cartSummary` (delivery fee 35.9, minimum
-  order 499.9 seen on 2026-09-26).
-- **Keshet Teamim** (`keshetteamim`) and **Osher Ad** (`osherad`): priced from the price-transparency
+  IsCalculateCart}` (Quantity 0 removes), `item/getItemsInCart`, `DELETE item/removeItemsInCart`,
+  `order/cartSummary` (delivery fee 35.9, minimum order 499.9 seen on 2026-09-26), `user/info`
+  (`UserInfo` null for a guest). Sign-in `POST https://shop.hazi-hinam.co.il/proxy/Login` (not
+  under /api, body not wrapped) `{grant_type:"password", userName, password, captchaToken, client_id:1}`
+  → `{access_token}` | 400 `{error}`; the same bearer mechanism. Cart page `/checkout/cart`.
+- **Keshet Teamim** (`keshetteamim`, guest) and **Osher Ad** (`osherad`): priced from the price-transparency
   portal `https://url.publishedprices.co.il` (`lib/providers/pricefiles.js`; usernames `keshet`
   and `osherad`, no password; chains 7290785400000 and 7290103152017). Login page → `csrftoken`
   meta + cookie, `POST /login/user`, `POST /file/json/dir` (DataTables params), `GET /file/d/<name>`.
   `Stores…xml` is UTF-16; `PriceFull…gz` is UTF-8 with a BOM, ~0.5–1 MB gz per store, cached in
   memory for 6 h. Keshet Teamim's own shop is SelfPoint retailer 1219 behind a Cloudflare
-  challenge; Victory's shop likewise (retailer id unknown) — see the note below.
+  challenge (every path, `/branches` and `/sessions` alike); with an account the provider becomes
+  that shop (`forMode`) and needs `RUNNER=external`. Product ids differ between its two sources
+  (barcode vs SelfPoint id), so pins don't carry over. Victory's shop likewise (retailer id
+  unknown) — see the note below.
 - **Bot protection.** Some sites answer servers with a challenge page. `jsonFetch` detects it
   (`code: 'blocked'`) and the run reports it; the app never spoofs TLS fingerprints or uses
   stealth automation to get past it (declined 2026-09-26). The legitimate route for such a chain

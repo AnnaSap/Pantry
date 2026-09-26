@@ -979,7 +979,7 @@ function orders() {
   const unpinned = P ? list.concat(topups).filter(i => enabled.some(p => !P.pins[p.id + ':' + i.id])).length : 0;
   const problems = [];
   if (!O.address.ok) problems.push('כתובת המשלוח לא הוגדרה בשרת (DELIVERY_CITY, DELIVERY_STREET, DELIVERY_HOUSE)');
-  if (!enabled.length) problems.push('אף סופר לא חובר עדיין (PROVIDER_TIVTAAM_USER / _PASS בשרת)');
+  if (!enabled.length) problems.push('אף סופר לא פעיל (כל הרשתות כובו עם PROVIDER_<ID>_GUEST=0 ובלי חשבון)');
   else if (enabled.some(p => p.mode === 'guest')) problems.push('בלי חשבון בסופר העגלה נבנית כאורח: המחירים אמיתיים, אבל להזמנה עצמה צריך להתחבר באתר ולהוסיף את המוצרים');
   if (!O.mail) problems.push('שליחת מייל לא הוגדרה — הדוח יופיע רק כאן');
   const canStart = O.address.ok && enabled.length && list.length && !O.running;

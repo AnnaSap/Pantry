@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PROVIDERS, providerById, isEnabled, enabledProviders, runnerFor, credsFor, validateProvider, providerSummary, modeFor } from '../lib/providers/index.js';
 import tivtaam, { mapProduct as mapTivtaam, mapLine, GUEST_NOTE } from '../lib/providers/tivtaam.js';
-import ramilevy, { mapProduct as mapRamilevy } from '../lib/providers/ramilevy.js';
+import ramilevy, { mapProduct as mapRamilevy, GUEST_NOTE as RL_GUEST, CAPTCHA_NOTE } from '../lib/providers/ramilevy.js';
+import keshetteamim, { shop as keshetShop, files as keshetFiles } from '../lib/providers/keshetteamim.js';
+import osherad from '../lib/providers/osherad.js';
 import { jsonFetch, money } from '../lib/providers/http.js';
 
 const fixture = async name => JSON.parse(await readFile(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
@@ -25,13 +27,31 @@ test('registry: ids, enablement from env, runner placement', () => {
   assert.equal(modeFor(tivtaam, env), 'account');
   assert.equal(modeFor(ramilevy, env), 'guest', 'an account needs both user and pass; without, guest');
   assert.deepEqual(enabledProviders(env).map(p => p.id), ['tivtaam', 'ramilevy', 'shufersal', 'yochananof', 'hazihinam', 'keshetteamim', 'osherad']);
-  assert.deepEqual(credsFor(tivtaam, env), { user: 'u', pass: 'p' });
+  assert.deepEqual(credsFor(tivtaam, env), { user: 'u', pass: 'p', token: '', phone: '' });
   assert.equal(runnerFor(tivtaam, env), 'vercel');
   assert.equal(runnerFor(tivtaam, { ...env, PROVIDER_TIVTAAM_RUNNER: 'External' }), 'external');
   assert.deepEqual(providerSummary(env).find(p => p.id === 'tivtaam'), { id: 'tivtaam', name: 'טיב טעם', site: 'https://www.tivtaam.co.il', enabled: true, mode: 'account', runner: 'vercel' });
   // Without credentials Tiv Taam still prices the list as a guest; Rami Levy can't.
   assert.deepEqual(providerSummary({}).map(p => [p.id, p.mode, p.enabled]), [['tivtaam', 'guest', true], ['ramilevy', 'guest', true], ['shufersal', 'guest', true], ['yochananof', 'guest', true], ['hazihinam', 'guest', true], ['keshetteamim', 'guest', true], ['osherad', 'guest', true]]);
   assert.equal(modeFor(tivtaam, { PROVIDER_TIVTAAM_GUEST: '0' }), 'off');
+  // Osher Ad has nothing to sign in to; Keshet Teamim becomes its SelfPoint shop with an account.
+  assert.equal(modeFor(osherad, { PROVIDER_OSHERAD_USER: 'u', PROVIDER_OSHERAD_PASS: 'p' }), 'guest');
+  const kt = { PROVIDER_KESHETTEAMIM_USER: 'u', PROVIDER_KESHETTEAMIM_PASS: 'p' };
+  assert.equal(modeFor(keshetteamim, kt), 'account');
+  assert.equal(providerById('keshetteamim', kt), keshetShop);
+  assert.equal(providerById('keshetteamim', {}), keshetFiles);
+  assert.equal(enabledProviders(kt).find(p => p.id === 'keshetteamim'), keshetShop);
+  assert.equal(keshetShop.cartUrl(), 'https://www.keshet-teamim.co.il/cart');
+  // Rami Levy: email + the SMS relay, or a token from the browser; a password alone is nothing.
+  assert.equal(modeFor(ramilevy, { PROVIDER_RAMILEVY_USER: 'me@x.il', OTP_SECRET: 's' }), 'account');
+  assert.equal(modeFor(ramilevy, { PROVIDER_RAMILEVY_USER: 'me@x.il' }), 'guest');
+  assert.equal(modeFor(ramilevy, { PROVIDER_RAMILEVY_TOKEN: 'tok' }), 'account');
+  assert.deepEqual(credsFor(ramilevy, { PROVIDER_RAMILEVY_USER: 'me@x.il', PROVIDER_RAMILEVY_PHONE: '050-123 4567', PROVIDER_RAMILEVY_TOKEN: ' t ' }), { user: 'me@x.il', pass: '', token: 't', phone: '0501234567' });
+  assert.equal(credsFor(tivtaam, { PROVIDER_TIVTAAM_TOKEN: 'x' }).token, '', 'only a hand-over chain reads TOKEN');
+  // Yochananof: a phone number stands in for a password when the relay is on.
+  const yo = PROVIDERS.yochananof;
+  assert.equal(modeFor(yo, { PROVIDER_YOCHANANOF_PHONE: '0501234567', OTP_SECRET: 's' }), 'account');
+  assert.equal(modeFor(yo, { PROVIDER_YOCHANANOF_PHONE: '0501234567' }), 'guest');
   assert.throws(() => validateProvider({ id: 'x', name: 'X', site: 's' }), /cartUrl must be a function/);
   assert.throws(() => validateProvider({ ...tivtaam, id: 'Bad-Id' }), /lowercase/);
 });
@@ -161,10 +181,11 @@ test('tivtaam: mapLine reads the site line shape', () => {
   assert.deepEqual(l, { productId: '1985513', name: 'עגבניות', qty: 0.4, unitPrice: 8.9, lineTotal: 3.56, inStock: true, soldBy: 'weight', note: '' });
 });
 
-test('ramilevy: catalog maps the real response; an account needs 2FA; a guest is priced from the catalog', async () => {
+test('ramilevy: catalog maps the real response; guest and account carts are priced by the site, delivery line = fee', async () => {
   const milk = await fixture('ramilevy/catalog-milk.json');
+  const cart = await fixture('ramilevy/cart.json');
   const calls = [];
-  const fetchFn = stub([['/api/catalog', milk]], calls);
+  const fetchFn = stub([['/api/catalog', milk], ['/api/v2/cart', cart]], calls);
   const out = await ramilevy.search('חלב', { limit: 2, fetchFn });
   assert.deepEqual(JSON.parse(calls[0].init.body), { q: 'חלב', store: '331', aggs: 1 });
   assert.equal(out.length, 2);
@@ -172,29 +193,93 @@ test('ramilevy: catalog maps the real response; an account needs 2FA; a guest is
   assert.equal(mapRamilevy({ id: 1, name: 'x', price: { price: 2 }, available_in: [5] }, 331).inStock, false);
   assert.equal(mapRamilevy({ id: 1, name: 'עגבניות', unit: 'ק"ג', price: { price: 6 } }, 331).soldBy, 'weight');
   assert.equal(mapRamilevy({ id: 1, name: 'מלפפון', prop: { by_kilo: 1 }, price: { price: 6 } }, 331).soldBy, 'weight');
-  await assert.rejects(ramilevy.login({ user: 'a', pass: 'b' }), e => e.code === 'needs_2fa');
 
-  const guest = await ramilevy.login({ user: '', pass: '' }, { branchId: '999', branchName: 'סניף בדיקה' });
-  assert.deepEqual([guest.guest, guest.branchId, guest.branchName], [true, '999', 'סניף בדיקה']);
-  const cart = await ramilevy.setCart(guest, [
-    { productId: '419939', name: 'חלב טרי 3% 1 ליטר רמי לוי', qty: 2, soldBy: 'unit', meta: { barcode: 7290001794852 } },
+  const guest = await ramilevy.login({ user: '', pass: '', phone: '', token: '' }, { branchId: '331', branchName: 'סניף בדיקה', supplyDate: '2026-09-28', deliveryFee: 35.9 });
+  assert.deepEqual([guest.guest, guest.token, guest.branchId, guest.branchName, guest.supplyDate, guest.note], [true, null, '331', 'סניף בדיקה', '2026-09-28', RL_GUEST]);
+  const priced = await ramilevy.setCart(guest, [
+    { productId: '2', name: 'עגבניה', qty: 0.5, soldBy: 'weight', meta: {} },
+    { productId: '419939', name: 'חלב טרי 3% 1 ליטר רמי לוי', qty: 1, soldBy: 'unit', meta: {} },
     { productId: '999', name: 'לא קיים', qty: 1, soldBy: 'unit', meta: {} },
   ], { fetchFn });
-  assert.deepEqual(JSON.parse(calls.at(-2).init.body), { q: '7290001794852', store: '999', aggs: 1 }, 'a pinned barcode is looked up exactly');
-  assert.deepEqual([cart.cartId, cart.subtotal, cart.deliveryFee, cart.raw.catalogOnly], [null, 0, null, true]);
-  assert.deepEqual([cart.lines[0].lineTotal, cart.lines[0].inStock], [14.2, false], 'store 999 is not in that product\'s available_in, so it does not count');
-  assert.deepEqual([cart.lines[1].inStock, cart.lines[1].note], [false, 'לא נמצא בקטלוג']);
+  const sent = JSON.parse(calls.at(-1).init.body);
+  assert.deepEqual(sent, { store: 331, isClub: 0, supplyAt: new Date('2026-09-28T09:00:00+03:00').toISOString(), items: { 2: '0.50', 419939: '1.00', 999: '1.00' }, meta: null });
+  assert.equal(calls.at(-1).init.headers.ecomtoken, undefined);
+  assert.deepEqual([priced.subtotal, priced.deliveryFee, priced.raw.guest, priced.raw.clubDeliveryFee], [10.55, 35.9, true, 29.9]);
+  assert.deepEqual(priced.lines.map(l => [l.productId, l.qty, l.unitPrice, l.lineTotal, l.inStock]), [['2', 0.5, 6.9, 3.45, true], ['419939', 1, 7.1, 7.1, true], ['999', 1, null, null, false]]);
+
+  // A token from the browser is the account: the same call with the EcomToken header.
+  const acct = await ramilevy.login({ user: 'me@x.il', pass: '', phone: '', token: 'ECOM' }, { branchId: '331' });
+  assert.deepEqual([acct.guest, acct.token], [false, 'ECOM']);
+  await ramilevy.setCart(acct, [{ productId: '2', qty: 0.5, soldBy: 'weight', meta: {} }], { fetchFn });
+  assert.equal(calls.at(-1).init.headers.ecomtoken, 'ECOM');
+  assert.equal(JSON.parse(calls.at(-1).init.body).store, 331);
+  const expired = async () => ({ ok: false, status: 401, text: async () => '{"message":"Unauthenticated."}' });
+  await assert.rejects(ramilevy.setCart(acct, [], { fetchFn: expired }), e => e.code === 'token_expired');
 });
 
-test('ramilevy: resolveDelivery picks a delivering store in the address city from the public store list', async () => {
+test('ramilevy: the SMS sign-in runs the site flow through the relay, and reports the captcha honestly', async () => {
+  const creds = { user: 'me@x.il', pass: '', phone: '0501234567', token: '' };
+  await assert.rejects(ramilevy.login(creds, { branchId: '331' }, {}), e => e.code === 'needs_2fa', 'no relay → cannot sign in');
+
+  // The site as it answers today: 422 asking for a captcha.
+  const captcha = async () => ({ ok: false, status: 422, text: async () => JSON.stringify({ message: 'The given data was invalid.', errors: { recaptcha: ['אנא וודא שאתה לא רובוט.'] } }) });
+  const otp = { configured: true, wait: async () => '123456' };
+  await assert.rejects(ramilevy.login(creds, { branchId: '331' }, { fetchFn: captcha, otp }), e => e.code === 'captcha' && e.message === CAPTCHA_NOTE);
+
+  // The flow itself, should the site accept the call: send code → wait → verify → token.
+  const calls = [];
+  let step = 0;
+  const site = async (url, init) => {
+    calls.push({ url: String(url), body: JSON.parse(init.body) });
+    step++;
+    return { ok: true, status: 200, text: async () => JSON.stringify(step === 1 ? { otp_required: true, phone_last_digits: '67' } : { user: { id: 77, token: 'ECOM-77' }, cart: { items: {} } }) };
+  };
+  const waited = [];
+  const s = await ramilevy.login(creds, { branchId: '331', branchName: 'x' }, { fetchFn: site, otp: { configured: true, wait: async since => { waited.push(since); return '654321'; } } });
+  assert.deepEqual([s.guest, s.token, s.userId], [false, 'ECOM-77', 77]);
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every(c => c.url.endsWith('/api/v2/site/auth/login')));
+  assert.deepEqual(calls[0].body, { username: 'me@x.il', password: null, restore_account: false, recaptcha: '', phone: '0501234567', delivery_method: 'sms', id_delivery_times: null });
+  assert.equal(calls[1].body.otp_code, '654321');
+  assert.equal(waited.length, 1);
+  assert.ok(waited[0] instanceof Date);
+
+  const noCode = { configured: true, wait: async () => null };
+  await assert.rejects(ramilevy.login(creds, { branchId: '331' }, { fetchFn: async () => ({ ok: true, status: 200, text: async () => '{"otp_required":true}' }), otp: noCode }), e => e.code === 'needs_2fa' && /לא הגיע/.test(e.message));
+  await assert.rejects(ramilevy.login(creds, { branchId: '331' }, { fetchFn: async () => ({ ok: true, status: 200, text: async () => '{"status":-3}' }), otp }), /לא מכיר/);
+});
+
+test('ramilevy: resolveDelivery takes the store, fee and first orderable date from the site\'s slot lookup', async () => {
+  const supply = await fixture('ramilevy/supply-dates.json');
+  const calls = [];
+  const fetchFn = stub([
+    ['address-autocomplete/city', { status: 200, data: [{ city_name: 'תל אביב - יפו', city_id: 1212 }] }],
+    ['address-autocomplete/street', { status: 200, data: [{ street_id: 91992, street_name: 'דיזנגוף', city_id: 1212 }] }],
+    ['supply/get-supply-date', supply],
+    // The store list is cached for the process; the next test relies on these rows too.
+    ['/api/stores', { stores: { data: [
+      { name: 'אומן', city: 'ירושלים', internet_store_id: 82, delivery: 0 },
+      { name: 'רמת החייל', city: 'תל אביב - יפו', internet_store_id: 412, delivery: 1 },
+      { name: 'אסתר המלכה', city: 'תל אביב - יפו', internet_store_id: 1197, delivery: 0 },
+      { name: 'ראשון לציון', city: 'ראשון לציון', internet_store_id: 331, delivery: 1 },
+    ] } }],
+  ], calls);
+  const d = await ramilevy.resolveDelivery({ city: 'תל אביב', street: 'דיזנגוף', house: '50' }, null, { fetchFn });
+  assert.deepEqual([d.branchId, d.branchName, d.areaId, d.deliveryFee, d.supplyDate, d.note], ['331', 'ראשון לציון', 287, 35.9, '2026-09-28', ''], 'the slot lookup names the store that actually delivers there');
+  const body = JSON.parse(calls.find(c => c.url.includes('get-supply-date')).init.body);
+  assert.deepEqual([body.city_id, body.street_id, body.home_num, body.city, body.showStreet, body.only_area_availability], [1212, 91992, '50', 'תל אביב - יפו', 0, false]);
+});
+
+test('ramilevy: without slots, resolveDelivery picks a delivering store in the address city from the public store list', async () => {
   const list = { stores: { data: [
     { name: 'אומן', city: 'ירושלים', internet_store_id: 82, delivery: 0 },
     { name: 'רמת החייל', city: 'תל אביב - יפו', internet_store_id: 412, delivery: 1 },
     { name: 'אסתר המלכה', city: 'תל אביב - יפו', internet_store_id: 1197, delivery: 0 },
   ] } };
-  const fetchFn = stub([['/api/stores', list]]);
+  const fetchFn = stub([['/api/stores', list], ['address-autocomplete/city', { status: 200, data: [] }]]);
   const d = await ramilevy.resolveDelivery({ city: 'תל אביב', street: 'דיזנגוף', house: '50' }, null, { fetchFn });
-  assert.deepEqual([d.branchId, d.branchName, d.note], ['412', 'רמת החייל', '']);
+  assert.deepEqual([d.branchId, d.branchName], ['412', 'רמת החייל']);
+  assert.match(d.note, /לא נמצאה באתר/, 'says why the slot lookup gave nothing');
   const none = await ramilevy.resolveDelivery({ city: 'אילת', street: 'x', house: '1' }, null, { fetchFn });
   assert.equal(none.branchId, '331');
   assert.match(none.note, /לא נמצא סניף/);
