@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pageRequest, pageResponse, pageFetch, createSniffer, browserOf, profileDir, explainBrowserError, settle } from '../../lib/ordering/browser.js';
+import { pageRequest, pageResponse, pageFetch, createSniffer, browserOf, profileDir, explainBrowserError, settle, pageGate } from '../../lib/ordering/browser.js';
 import { jsonFetch } from '../../lib/providers/http.js';
 import { runnerFor, modeFor, providerById, isEnabled, PROVIDERS, withFetch } from '../../lib/providers/index.js';
 import tivtaam from '../../lib/providers/tivtaam.js';
@@ -184,7 +184,7 @@ test('hazihinam: inside the browser general/init has no guest token, and search 
 test('explainBrowserError turns a crash into one line saying what failed and what to try', () => {
   const blocked = Object.assign(new Error('keshetteamim branches: האתר חוסם גישה משרתים (Cloudflare) — אפשר להריץ את הספק הזה ממחשב ביתי (PROVIDER_<ID>_RUNNER=external)'), { code: 'blocked', status: 403 });
   assert.equal(explainBrowserError(blocked, { name: 'קשת טעמים' }, 'delivery'),
-    'קשת טעמים (איתור הסניף): האתר חוסם גם את הדפדפן (Cloudflare) — פתחו את האתר בלשונית שנפתחה; אם הוא נפתח שם, הריצו שוב. אם לא, הרשת הזאת לא זמינה מהמחשב הזה');
+    'קשת טעמים (איתור הסניף): האתר חוסם את הדפדפן האוטומטי (Cloudflare), גם כשבדפדפן הרגיל שלכם הוא נפתח. האפליקציה לא מסתירה שהדפדפן אוטומטי, אז בהזמנה הרשת הזאת מתומחרת בלי חשבון (הקבצים שהרשת מפרסמת / עגלת אורח)');
 
   const timeout = Object.assign(new Error('page.goto: Timeout 60000ms exceeded.\nCall log:\n  - navigating to "https://www.tivtaam.co.il/", waiting until "load"'), { name: 'TimeoutError' });
   assert.equal(explainBrowserError(timeout, { name: 'טיב טעם' }, 'open'),
@@ -213,4 +213,13 @@ test('settle answers as soon as the page holds a session, and gives up after the
   t = 5000; looks = 0;
   assert.equal(await settle(async () => { looks++; return null; }, 1000, clock), null);
   assert.equal(looks, 1);
+});
+
+test('pageGate tells a check the browser can pass from a block page it cannot', () => {
+  assert.equal(pageGate({ title: 'Just a moment...', text: 'Verifying you are human' }), 'check');
+  assert.equal(pageGate({ title: 'www.victoryonline.co.il', challenge: true }), 'check');
+  assert.equal(pageGate({ title: 'Attention Required! | Cloudflare', text: 'Sorry, you have been blocked\nYou are unable to access self-point.com' }), 'blocked');
+  assert.equal(pageGate({ title: 'ויקטורי', text: 'Sorry, you have been blocked' }), 'blocked');
+  // Cloudflare's script on an ordinary page is not a check.
+  assert.equal(pageGate({ title: 'ויקטורי אונליין', text: 'מבצעים השבוע' }), null);
 });

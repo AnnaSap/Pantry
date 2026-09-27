@@ -33,9 +33,23 @@ didn't say where to go to try it by hand.
   failed. The check no longer ends on "Enter לסגירת הדפדפן"; Chrome closes
   when the last chain is done. The only thing left to wait for is a sign-in.
 
+- **Bot checks and blocks.** The speed-up exposed a race: the first in-page API
+  call could run while the tab still showed Cloudflare's check page. Now a tab
+  opening on a check ("Just a moment…", challenge markup — not merely
+  Cloudflare's script, which ordinary pages carry too) gets 20 s for Chrome
+  to pass it, then the household is asked to tick it in the tab. A block page
+  ("Sorry, you have been blocked") fails at once: no tick gets past it.
+  SelfPoint's Cloudflare does this to the automated Chrome for Victory and
+  Keshet Teamim (2026-09-27) while the household's own Chrome is let in —
+  that is bot detection working, and hiding the automation is the stealth the
+  project declined. So a run prices a `blocked` browser chain from its guest
+  mode (Victory / Keshet Teamim: the price files) with a note saying why,
+  the same way a sign-in the server can't finish falls back today.
+
 ## Tests
 
 `settle`: answers on the first look that finds a session, gives up with null
 at the deadline, looks once when already past it. The runner closes every
-browser chain's tab, signed in or not (run.test.js). The Chrome side itself
+browser chain's tab, signed in or not, and prices a blocked chain from its
+guest mode (run.test.js). `pageGate` tells a check from a block page. The Chrome side itself
 needs a real browser and is checked by hand.

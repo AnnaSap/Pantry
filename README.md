@@ -300,7 +300,12 @@ order on the supermarket's site. Nothing is ordered by the app itself.
      in to answers within a few seconds; a chain that fails or isn't signed in
      prints its site's address to open by hand. Sign in in each tab (captchas
      and SMS codes are yours to type), then press Enter. Each tab closes by
-     itself once its chain is checked, and Chrome when all are. The profile (`~/.pantry/browser`,
+     itself once its chain is checked, and Chrome when all are. If a site
+     shows a "not a robot" check, tick it in the tab when asked. Some shops
+     (Victory and Keshet Teamim, on the SelfPoint platform) block the
+     automated Chrome outright even though your own browser gets in; the app
+     doesn't disguise it, so an order prices those chains from their
+     published price files instead. The profile (`~/.pantry/browser`,
      `PANTRY_BROWSER_PROFILE`) keeps you signed in for the next runs — it
      holds live sessions, so keep it private.
   4. To order: `npm run order -- start` builds every chain's cart (the browser

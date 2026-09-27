@@ -56,6 +56,8 @@ const browser = {
     log: { info: m => console.error(m) },
     onSignedOut: p => (asking = asking.then(async () =>
       (await ask(withSite(`לא מחוברים ל${p.name}. התחברו בלשונית שנפתחה ולחצו Enter (או s לדלג):`, p) + '\n> ')).toLowerCase() !== 's')),
+    onChallenge: p => (asking = asking.then(async () =>
+      (await ask(withSite(`${p.name} בודק שזה לא בוט (Cloudflare). אשרו בלשונית שנפתחה (תיבת הסימון, אם יש) ולחצו Enter (או s לדלג):`, p) + '\n> ')).toLowerCase() !== 's')),
   }),
   explain: explainBrowserError,
 };

@@ -148,6 +148,13 @@ docs/plans/         implementation plans, committed (see Conventions)
   and `npm run order -- browser` checks every chain in parallel (sign-in prompts take turns) and prints
   the chain's site under any failure or "not signed in" line. Each chain's tab closes when the chain is
   done (`open(p).close()`, in the check and in runs); nothing waits for Enter to close the browser.
+  A tab that opens on a bot check (`pageGate` → `'check'`, "Just a moment…") gets 20 s for Chrome to pass
+  it, then `onChallenge` asks the household to tick it in the tab; a block page (`'blocked'`, "Sorry, you
+  have been blocked") fails at once with `code: 'blocked'`. In a run, a `blocked` browser chain with a guest
+  mode is priced from it (`forMode('guest')`, note stored in `order_run_providers.error`). On 2026-09-27
+  SelfPoint's Cloudflare (self-point.com) hard-blocked the automated Chrome for Victory and Keshet Teamim
+  while the household's everyday Chrome got in; hiding the automation is the declined stealth, so those
+  two are priced from their price files.
 - Stale runs: heartbeat older than 3 min → `stale`; the app offers "המשך" which re-enters
   `continueRun`. `setCart` always replaces the provider's cart, so re-running is safe.
 
