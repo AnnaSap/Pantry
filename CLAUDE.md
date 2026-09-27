@@ -146,7 +146,8 @@ docs/plans/         implementation plans, committed (see Conventions)
   and goes on to the next (stack only with `DEBUG=1`). Pages wait for `domcontentloaded` only (Tiv Taam's full load timed out after 60 s);
   the session is then polled (`settle`, every 1 s for up to 10 s from opening) instead of fixed waits,
   and `npm run order -- browser` checks every chain in parallel (sign-in prompts take turns) and prints
-  the chain's site under any failure or "not signed in" line.
+  the chain's site under any failure or "not signed in" line. Each chain's tab closes when the chain is
+  done (`open(p).close()`, in the check and in runs); nothing waits for Enter to close the browser.
 - Stale runs: heartbeat older than 3 min → `stale`; the app offers "המשך" which re-enters
   `continueRun`. `setCart` always replaces the provider's cart, so re-running is safe.
 

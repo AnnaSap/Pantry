@@ -11,7 +11,8 @@
 //   npm run order -- status <id>
 //   npm run order -- browser [id…]              open Chrome on the chains built from the browser
 //                                               (PROVIDER_<ID>_RUNNER=browser), say where the
-//                                               household is signed in, wait while it signs in
+//                                               household is signed in, wait while it signs in;
+//                                               each tab closes once its chain is checked
 //
 // start and run also build the browser chains: Chrome opens with its own
 // profile (~/.pantry/browser), and a chain that isn't signed in waits for
@@ -116,9 +117,9 @@ try {
       await Promise.all(ids.map(async id => {
         const p = provider(id);
         if (!p.browser) { console.error(`${id}: no browser support`); return; }
-        let step = 'open';
+        let step = 'open', b = null;
         try {
-          const b = await browser.open(p);
+          b = await browser.open(p);
           step = 'delivery';
           const delivery = await withFetch(p, b.fetchFn).resolveDelivery(address);
           step = 'session';
@@ -128,10 +129,10 @@ try {
         } catch (e) {
           report(e, withSite(explainBrowserError(e, p, step), p));
           process.exitCode = 1;
+        } finally {
+          await b?.close();
         }
       }));
-      await asking;
-      await ask('Enter לסגירת הדפדפן: ');
       break;
     }
     case 'status':

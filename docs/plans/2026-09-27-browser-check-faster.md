@@ -26,8 +26,15 @@ didn't say where to go to try it by hand.
   the terminal makes it a link. Runs (`start` / `run`) are unchanged apart
   from the shorter waits.
 
+- **Tabs close by themselves.** `open(p)` also hands back `close()`, which
+  closes that chain's tab. The check closes it as soon as the chain's line is
+  printed, and a run closes it once the chain's cart is built, skipped or
+  failed. The check no longer ends on "Enter לסגירת הדפדפן"; Chrome closes
+  when the last chain is done. The only thing left to wait for is a sign-in.
+
 ## Tests
 
 `settle`: answers on the first look that finds a session, gives up with null
-at the deadline, looks once when already past it. The Chrome side itself
+at the deadline, looks once when already past it. The runner closes every
+browser chain's tab, signed in or not (run.test.js). The Chrome side itself
 needs a real browser and is checked by hand.

@@ -239,12 +239,13 @@ test('browser providers wait for the browser runner, which builds them through t
     const away = fakeProvider('away');
     for (const p of [home, away]) p.browser = { home: 'https://' + p.id + '.test/' };
     // What lib/ordering/browser.js createBrowser hands the runner: a page fetchFn and the page's session.
-    const opened = [];
+    const opened = [], closed = [];
     const pageFetchFn = async () => {};
     const browser = {
       async open(p) {
         opened.push(p.id);
-        return { fetchFn: pageFetchFn, session: async delivery => (p.id === 'home' ? { token: 'from-page', branchId: delivery.branchId } : null) };
+        return { fetchFn: pageFetchFn, session: async delivery => (p.id === 'home' ? { token: 'from-page', branchId: delivery.branchId } : null),
+                 close: async () => { closed.push(p.id); } };
       },
     };
     const benv = { ...env, PROVIDER_HOME_RUNNER: 'browser', PROVIDER_AWAY_RUNNER: 'browser' };
@@ -259,6 +260,7 @@ test('browser providers wait for the browser runner, which builds them through t
     d = await atHome.getRun(id);
     const st = Object.fromEntries(d.providers.map(p => [p.provider, p]));
     assert.deepEqual(opened, ['away', 'home']);
+    assert.deepEqual(closed, ['away', 'home']); // each chain's tab closes when it is done, signed in or not
     assert.equal(st.home.status, 'done');
     assert.equal(home.calls.some(c => c[0] === 'login'), false, 'the page\'s session, no sign-in');
     assert.equal(home.calls.find(c => c[0] === 'setCart')[1][0].productId, 'm1');
