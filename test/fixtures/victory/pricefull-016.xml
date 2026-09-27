@@ -1,0 +1,88 @@
+<Root>
+  <ChainID>7290696200003</ChainID>
+  <SubChainID>001</SubChainID>
+  <StoreID>016</StoreID>
+  <BikoretNo>0</BikoretNo>
+  <Items>
+    <Item>
+      <PriceUpdateTime>2026-05-03T08:22:56.000</PriceUpdateTime>
+      <ItemCode>7290004131074</ItemCode>
+      <LastSaleDateTime>2026-09-25T15:51:08.000</LastSaleDateTime>
+      <ItemType>1</ItemType>
+      <ItemName>חלב 3% מהדרין</ItemName>
+      <ManufactureName>תנובה</ManufactureName>
+      <ManufactureCountry>IL</ManufactureCountry>
+      <ManufactureItemDescription>חלב 3% קרטון מהדרין</ManufactureItemDescription>
+      <UnitQty>ליטר</UnitQty>
+      <Quantity>1</Quantity>
+      <UnitOfMeasure>ליטר 1</UnitOfMeasure>
+      <bIsWeighted>0</bIsWeighted>
+      <QtyInPackage>1</QtyInPackage>
+      <ItemPrice>7.35</ItemPrice>
+      <UnitOfMeasurePrice>7.35</UnitOfMeasurePrice>
+      <AllowDiscount>0</AllowDiscount>
+      <ItemStatus />
+    </Item>
+    <Item>
+      <PriceUpdateTime>2025-02-17T08:52:14.000</PriceUpdateTime>
+      <ItemCode>7290016945034</ItemCode>
+      <LastSaleDateTime>2026-09-10T19:19:44.000</LastSaleDateTime>
+      <ItemType>1</ItemType>
+      <ItemName>עגבניה  טום(מגי)</ItemName>
+      <ManufactureName />
+      <ManufactureCountry />
+      <ManufactureItemDescription />
+      <UnitQty>קילוגרם</UnitQty>
+      <Quantity>1</Quantity>
+      <UnitOfMeasure>1 קילוגרם</UnitOfMeasure>
+      <bIsWeighted>1</bIsWeighted>
+      <QtyInPackage>1</QtyInPackage>
+      <ItemPrice>14.9</ItemPrice>
+      <UnitOfMeasurePrice>14.9</UnitOfMeasurePrice>
+      <AllowDiscount>0</AllowDiscount>
+      <ItemStatus />
+    </Item>
+    <Item>
+      <PriceUpdateTime>2026-01-21T08:52:45.000</PriceUpdateTime>
+      <ItemCode>7290114311458</ItemCode>
+      <LastSaleDateTime>2026-09-20T12:59:54.000</LastSaleDateTime>
+      <ItemType>1</ItemType>
+      <ItemName>חלב מועשר 3% קרטון</ItemName>
+      <ManufactureName />
+      <ManufactureCountry>IL</ManufactureCountry>
+      <ManufactureItemDescription>חלב מועשר 3% שומן 1 ליטר קרטון
+</ManufactureItemDescription>
+      <UnitQty>ליטר</UnitQty>
+      <Quantity>1</Quantity>
+      <UnitOfMeasure>ליטר 1</UnitOfMeasure>
+      <bIsWeighted>0</bIsWeighted>
+      <QtyInPackage>1</QtyInPackage>
+      <ItemPrice>8.9</ItemPrice>
+      <UnitOfMeasurePrice>8.9</UnitOfMeasurePrice>
+      <AllowDiscount>0</AllowDiscount>
+      <ItemStatus />
+    </Item>
+    <Item>
+      <PriceUpdateTime>2026-05-03T08:22:56.000</PriceUpdateTime>
+      <ItemCode>7290116936291</ItemCode>
+      <LastSaleDateTime>2026-09-24T18:42:20.000</LastSaleDateTime>
+      <ItemType>1</ItemType>
+      <ItemName>חלב תנובה 3% 2 ליטר 
+</ItemName>
+      <ManufactureName>תנובה בע"מ
+</ManufactureName>
+      <ManufactureCountry>IL</ManufactureCountry>
+      <ManufactureItemDescription>חלב תנובה 3% שומן 2 ליטר עד"ח   
+</ManufactureItemDescription>
+      <UnitQty>ליטר</UnitQty>
+      <Quantity>2</Quantity>
+      <UnitOfMeasure>ליטר 1</UnitOfMeasure>
+      <bIsWeighted>0</bIsWeighted>
+      <QtyInPackage>1</QtyInPackage>
+      <ItemPrice>14.7</ItemPrice>
+      <UnitOfMeasurePrice>7.35</UnitOfMeasurePrice>
+      <AllowDiscount>0</AllowDiscount>
+      <ItemStatus />
+    </Item>
+  </Items>
+</Root>

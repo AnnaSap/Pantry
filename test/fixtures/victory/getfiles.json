@@ -1,0 +1,44 @@
+[
+ {
+  "branchNumber": 0,
+  "fileName": "Stores7290696200003-000-20260927060100-060100.gz",
+  "fileType": "stores",
+  "fileDate": "2026-09-27 06:01:00",
+  "fileSize": "2.42 KB"
+ },
+ {
+  "branchNumber": 9,
+  "fileName": "PriceFull7290696200003-001-009-20260927-050414.gz",
+  "fileType": "pricefull",
+  "fileDate": "2026-09-27 05:04:14",
+  "fileSize": "447.79 KB"
+ },
+ {
+  "branchNumber": 16,
+  "fileName": "PriceFull7290696200003-001-016-20260927-050142.gz",
+  "fileType": "pricefull",
+  "fileDate": "2026-09-27 05:01:42",
+  "fileSize": "329.32 KB"
+ },
+ {
+  "branchNumber": 16,
+  "fileName": "Promo7290696200003-001-016-20260927-100333.gz",
+  "fileType": "promo",
+  "fileDate": "2026-09-27 10:03:33",
+  "fileSize": "9.82 KB"
+ },
+ {
+  "branchNumber": 16,
+  "fileName": "Price7290696200003-001-016-20260927-100331.gz",
+  "fileType": "price",
+  "fileDate": "2026-09-27 10:03:31",
+  "fileSize": "329.31 KB"
+ },
+ {
+  "branchNumber": 16,
+  "fileName": "Promo7290696200003-001-016-20260927-090248.gz",
+  "fileType": "promo",
+  "fileDate": "2026-09-27 09:02:48",
+  "fileSize": "9.71 KB"
+ }
+]

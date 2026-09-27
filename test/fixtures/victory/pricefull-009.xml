@@ -1,0 +1,104 @@
+<Root>
+  <ChainID>7290696200003</ChainID>
+  <SubChainID>001</SubChainID>
+  <StoreID>009</StoreID>
+  <BikoretNo>0</BikoretNo>
+  <Items>
+    <Item>
+      <PriceUpdateTime>2018-11-01T18:21:09.000</PriceUpdateTime>
+      <ItemCode>142</ItemCode>
+      <LastSaleDateTime>2026-09-25T14:19:51.000</LastSaleDateTime>
+      <ItemType>0</ItemType>
+      <ItemName>פיתה ידעאי ציון</ItemName>
+      <ManufactureName />
+      <ManufactureCountry />
+      <ManufactureItemDescription />
+      <UnitQty />
+      <Quantity />
+      <UnitOfMeasure />
+      <bIsWeighted>0</bIsWeighted>
+      <QtyInPackage>1</QtyInPackage>
+      <ItemPrice>1.9</ItemPrice>
+      <UnitOfMeasurePrice>1.9</UnitOfMeasurePrice>
+      <AllowDiscount>0</AllowDiscount>
+      <ItemStatus />
+    </Item>
+    <Item>
+      <PriceUpdateTime>2025-07-27T21:26:25.000</PriceUpdateTime>
+      <ItemCode>2000</ItemCode>
+      <LastSaleDateTime>2026-07-22T18:13:13.000</LastSaleDateTime>
+      <ItemType>0</ItemType>
+      <ItemName>למון ליים בראשית</ItemName>
+      <ManufactureName />
+      <ManufactureCountry />
+      <ManufactureItemDescription />
+      <UnitQty>קילוגרם</UnitQty>
+      <Quantity>1</Quantity>
+      <UnitOfMeasure>1 קילוגרם</UnitOfMeasure>
+      <bIsWeighted>1</bIsWeighted>
+      <QtyInPackage>1</QtyInPackage>
+      <ItemPrice>17</ItemPrice>
+      <UnitOfMeasurePrice>17</UnitOfMeasurePrice>
+      <AllowDiscount>0</AllowDiscount>
+      <ItemStatus />
+    </Item>
+    <Item>
+      <PriceUpdateTime>2026-05-03T07:55:39.000</PriceUpdateTime>
+      <ItemCode>7290004131074</ItemCode>
+      <LastSaleDateTime>2026-09-25T12:58:29.000</LastSaleDateTime>
+      <ItemType>1</ItemType>
+      <ItemName>חלב 3% מהדרין</ItemName>
+      <ManufactureName>תנובה</ManufactureName>
+      <ManufactureCountry>IL</ManufactureCountry>
+      <ManufactureItemDescription>חלב 3% קרטון מהדרין</ManufactureItemDescription>
+      <UnitQty>ליטר</UnitQty>
+      <Quantity>1</Quantity>
+      <UnitOfMeasure>ליטר 1</UnitOfMeasure>
+      <bIsWeighted>0</bIsWeighted>
+      <QtyInPackage>1</QtyInPackage>
+      <ItemPrice>7.35</ItemPrice>
+      <UnitOfMeasurePrice>7.35</UnitOfMeasurePrice>
+      <AllowDiscount>0</AllowDiscount>
+      <ItemStatus />
+    </Item>
+    <Item>
+      <PriceUpdateTime>2025-07-13T14:20:34.000</PriceUpdateTime>
+      <ItemCode>7290016945034</ItemCode>
+      <LastSaleDateTime>2026-08-25T17:30:42.000</LastSaleDateTime>
+      <ItemType>1</ItemType>
+      <ItemName>עגבניה  טום(מגי)</ItemName>
+      <ManufactureName />
+      <ManufactureCountry />
+      <ManufactureItemDescription />
+      <UnitQty>קילוגרם</UnitQty>
+      <Quantity>1</Quantity>
+      <UnitOfMeasure>1 קילוגרם</UnitOfMeasure>
+      <bIsWeighted>1</bIsWeighted>
+      <QtyInPackage>1</QtyInPackage>
+      <ItemPrice>16.9</ItemPrice>
+      <UnitOfMeasurePrice>16.9</UnitOfMeasurePrice>
+      <AllowDiscount>0</AllowDiscount>
+      <ItemStatus />
+    </Item>
+    <Item>
+      <PriceUpdateTime>2025-05-19T13:00:49.000</PriceUpdateTime>
+      <ItemCode>7290114311458</ItemCode>
+      <LastSaleDateTime>2026-09-23T14:30:02.000</LastSaleDateTime>
+      <ItemType>1</ItemType>
+      <ItemName>חלב מועשר 3% קרטון</ItemName>
+      <ManufactureName />
+      <ManufactureCountry>IL</ManufactureCountry>
+      <ManufactureItemDescription>חלב מועשר 3% שומן 1 ליטר קרטון
+</ManufactureItemDescription>
+      <UnitQty>ליטר</UnitQty>
+      <Quantity>1</Quantity>
+      <UnitOfMeasure>ליטר 1</UnitOfMeasure>
+      <bIsWeighted>0</bIsWeighted>
+      <QtyInPackage>1</QtyInPackage>
+      <ItemPrice>8.6</ItemPrice>
+      <UnitOfMeasurePrice>8.6</UnitOfMeasurePrice>
+      <AllowDiscount>0</AllowDiscount>
+      <ItemStatus />
+    </Item>
+  </Items>
+</Root>

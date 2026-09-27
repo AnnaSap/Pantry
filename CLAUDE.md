@@ -218,10 +218,11 @@ docs/plans/         implementation plans, committed (see Conventions)
   from Nibit's portal `https://laibcatalog.co.il` (`platforms/laibcatalog.js`, a `source` for
   `createPriceFilesProvider`; chain 7290696200003). Its JSON API: `GET /webapi/api/getbranches?edi=`
   → `[{number,name}]` (70 branches, names only — `CITY_HINTS` in victory.js maps the ones without
-  a city), `GET /webapi/api/getfiles?edi=` → `[{fileName,fileType,fileDate}]`, file at
-  `/webapi/<chain>/<fileName>`. On 2026-09-27 00:20 getfiles answered `[]` for every chain on the
-  portal, so the listing/file shapes come from the OpenIsraeliSupermarkets scraper, unverified here;
-  an empty listing is reported as such. Account = SelfPoint retailer 1470 (from community notes);
+  a city; used only without a Stores file), `GET /webapi/api/getfiles?edi=` →
+  `[{branchNumber,fileName,fileType,fileDate,fileSize}]` (stores/pricefull/price/promofull/promo),
+  file at `/webapi/<chain>/<fileName>` (gzip, UTF-8 XML, standard `<Item>` / `<Store>` with cities;
+  weighed items per kg). Verified end to end on 2026-09-27. The listing is `[]` after midnight until
+  the day's files appear (PriceFull stamped ~05:00) — reported as such. Account = SelfPoint retailer 1470 (from community notes);
   the shop answers Cloudflare "Attention Required" 403 even to curl from a home IP in Israel, so
   only `RUNNER=browser` (or `external`) can reach it.
 - **Bot protection.** Some sites answer servers with a challenge page. `jsonFetch` detects it
