@@ -46,10 +46,22 @@ didn't say where to go to try it by hand.
   mode (Victory / Keshet Teamim: the price files) with a note saying why,
   the same way a sign-in the server can't finish falls back today.
 
+- **`--hide-automation` (opt-in, the household's call).** The household needs
+  those two shops in the browser check, so `npm run order` takes
+  `--hide-automation` (browser / start / run, off by default): Chrome is
+  launched without `--enable-automation` and with `AutomationControlled`
+  off, so it neither shows the automation bar nor sets `navigator.webdriver`.
+  Nothing else is disguised and no captcha is solved. Tried 2026-09-27:
+  a fresh profile with the flag got through Keshet Teamim (branch found,
+  sign-in asked); the same without the flag was blocked; the old profile
+  stayed blocked with the flag — Cloudflare remembers it through the site's
+  cookies, so those have to be deleted in the app's Chrome.
+
 ## Tests
 
 `settle`: answers on the first look that finds a session, gives up with null
 at the deadline, looks once when already past it. The runner closes every
 browser chain's tab, signed in or not, and prices a blocked chain from its
-guest mode (run.test.js). `pageGate` tells a check from a block page. The Chrome side itself
+guest mode (run.test.js). `pageGate` tells a check from a block page. `HIDE_AUTOMATION` holds exactly
+the two launch changes. The Chrome side itself
 needs a real browser and is checked by hand.

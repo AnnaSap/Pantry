@@ -303,9 +303,15 @@ order on the supermarket's site. Nothing is ordered by the app itself.
      itself once its chain is checked, and Chrome when all are. If a site
      shows a "not a robot" check, tick it in the tab when asked. Some shops
      (Victory and Keshet Teamim, on the SelfPoint platform) block the
-     automated Chrome outright even though your own browser gets in; the app
-     doesn't disguise it, so an order prices those chains from their
-     published price files instead. The profile (`~/.pantry/browser`,
+     automated Chrome outright even though your own browser gets in. By
+     default the app doesn't disguise its Chrome, and an order prices those
+     chains from their published price files instead. To get into them
+     anyway, add `--hide-automation` (`npm run order -- browser
+     --hide-automation`, also for `start` / `run`): Chrome then doesn't say it
+     is automated. Off by default, and it may go against the shop's terms of
+     use. A profile the site already blocked stays blocked until you delete
+     that site's data in the app's Chrome (🔒 in the address bar → *Cookies
+     and site data* → delete). The profile (`~/.pantry/browser`,
      `PANTRY_BROWSER_PROFILE`) keeps you signed in for the next runs — it
      holds live sessions, so keep it private.
   4. To order: `npm run order -- start` builds every chain's cart (the browser

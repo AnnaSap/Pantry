@@ -153,8 +153,12 @@ docs/plans/         implementation plans, committed (see Conventions)
   have been blocked") fails at once with `code: 'blocked'`. In a run, a `blocked` browser chain with a guest
   mode is priced from it (`forMode('guest')`, note stored in `order_run_providers.error`). On 2026-09-27
   SelfPoint's Cloudflare (self-point.com) hard-blocked the automated Chrome for Victory and Keshet Teamim
-  while the household's everyday Chrome got in; hiding the automation is the declined stealth, so those
-  two are priced from their price files.
+  while the household's everyday Chrome got in. The household then chose an opt-in exception to "no
+  stealth": `--hide-automation` on `npm run order` (browser / start / run; off by default) launches Chrome
+  with `HIDE_AUTOMATION` (no `--enable-automation`, `AutomationControlled` off → `navigator.webdriver`
+  false) and nothing more. Verified 2026-09-27: with the flag a fresh profile gets through Keshet Teamim's
+  Cloudflare, without it the same fresh profile is blocked; a profile that was blocked before stays
+  blocked even with the flag until the site's cookies are cleared. Still no captcha solving.
 - Stale runs: heartbeat older than 3 min → `stale`; the app offers "המשך" which re-enters
   `continueRun`. `setCart` always replaces the provider's cart, so re-running is safe.
 
@@ -237,7 +241,7 @@ docs/plans/         implementation plans, committed (see Conventions)
   only `RUNNER=browser` (or `external`) can reach it.
 - **Bot protection.** Some sites answer servers with a challenge page. `jsonFetch` detects it
   (`code: 'blocked'`) and the run reports it; the app never spoofs TLS fingerprints or uses
-  stealth automation to get past it (declined 2026-09-26). The legitimate route for such a chain
+  stealth automation to get past it (declined 2026-09-26; the one exception is the CLI's opt-in `--hide-automation`, above). The legitimate route for such a chain
   is its published price files, or `PROVIDER_<ID>_RUNNER=external` from a home machine.
 - `GET /api/products?probe=1` (and the tab's "בדיקת חיבור לסופרים מהשרת" button) reaches every
   enabled chain once from the server, so production reachability is visible without a run.

@@ -13,6 +13,9 @@
 //                                               (PROVIDER_<ID>_RUNNER=browser), say where the
 //                                               household is signed in, wait while it signs in;
 //                                               each tab closes once its chain is checked
+//   … --hide-automation                         (browser, start, run) Chrome doesn't announce that
+//                                               it is automated; off by default, for shops whose
+//                                               Cloudflare blocks the automated Chrome
 //
 // start and run also build the browser chains: Chrome opens with its own
 // profile (~/.pantry/browser), and a chain that isn't signed in waits for
@@ -25,7 +28,12 @@ import { PROVIDERS, providerById, providerSummary, credsFor, runnerFor, isEnable
 import { deliveryAddress, addressText } from '../lib/core/delivery.js';
 import { createBrowser, explainBrowserError, browserOf } from '../lib/ordering/browser.js';
 
-const [cmd, ...args] = process.argv.slice(2);
+// --hide-automation (anywhere on the line; browser, start, run): Chrome does
+// not announce that it is automated — for shops whose Cloudflare blocks the
+// automated Chrome. Off by default; see HIDE_AUTOMATION in lib/ordering/browser.js.
+const argv = process.argv.slice(2);
+const hideAutomation = argv.includes('--hide-automation');
+const [cmd, ...args] = argv.filter(a => a !== '--hide-automation');
 const out = v => console.log(JSON.stringify(v, null, 2));
 
 function provider(id) {
@@ -53,6 +61,7 @@ const withSite = (line, p) => (siteOf(p) ? `${line}\n  ${siteOf(p)}` : line);
 let asking = Promise.resolve();
 const browser = {
   ...createBrowser({
+    hideAutomation,
     log: { info: m => console.error(m) },
     onSignedOut: p => (asking = asking.then(async () =>
       (await ask(withSite(`לא מחוברים ל${p.name}. התחברו בלשונית שנפתחה ולחצו Enter (או s לדלג):`, p) + '\n> ')).toLowerCase() !== 's')),
@@ -146,7 +155,7 @@ try {
       await withDb(async r => out(args[0] ? await r.getRun(args[0]) : await r.listRuns(10)));
       break;
     default:
-      console.error('usage: npm run order -- providers | search <provider> <q> | delivery <provider> | login <provider> | start | run <id> | status [id] | browser [id…]');
+      console.error('usage: npm run order -- providers | search <provider> <q> | delivery <provider> | login <provider> | start | run <id> | status [id] | browser [id…]  (browser/start/run: --hide-automation)');
       process.exit(1);
   }
 } catch (e) {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pageRequest, pageResponse, pageFetch, createSniffer, browserOf, profileDir, explainBrowserError, settle, pageGate } from '../../lib/ordering/browser.js';
+import { pageRequest, pageResponse, pageFetch, createSniffer, browserOf, profileDir, explainBrowserError, settle, pageGate, HIDE_AUTOMATION } from '../../lib/ordering/browser.js';
 import { jsonFetch } from '../../lib/providers/http.js';
 import { runnerFor, modeFor, providerById, isEnabled, PROVIDERS, withFetch } from '../../lib/providers/index.js';
 import tivtaam from '../../lib/providers/tivtaam.js';
@@ -184,7 +184,7 @@ test('hazihinam: inside the browser general/init has no guest token, and search 
 test('explainBrowserError turns a crash into one line saying what failed and what to try', () => {
   const blocked = Object.assign(new Error('keshetteamim branches: האתר חוסם גישה משרתים (Cloudflare) — אפשר להריץ את הספק הזה ממחשב ביתי (PROVIDER_<ID>_RUNNER=external)'), { code: 'blocked', status: 403 });
   assert.equal(explainBrowserError(blocked, { name: 'קשת טעמים' }, 'delivery'),
-    'קשת טעמים (איתור הסניף): האתר חוסם את הדפדפן האוטומטי (Cloudflare), גם כשבדפדפן הרגיל שלכם הוא נפתח. האפליקציה לא מסתירה שהדפדפן אוטומטי, אז בהזמנה הרשת הזאת מתומחרת בלי חשבון (הקבצים שהרשת מפרסמת / עגלת אורח)');
+    'קשת טעמים (איתור הסניף): האתר חוסם את הדפדפן האוטומטי (Cloudflare), גם כשבדפדפן הרגיל שלכם הוא נפתח. אפשר לנסות שוב עם --hide-automation (ואם גם אז, למחוק בדפדפן של האפליקציה את נתוני האתר); אחרת בהזמנה הרשת הזאת מתומחרת בלי חשבון (הקבצים שהרשת מפרסמת / עגלת אורח)');
 
   const timeout = Object.assign(new Error('page.goto: Timeout 60000ms exceeded.\nCall log:\n  - navigating to "https://www.tivtaam.co.il/", waiting until "load"'), { name: 'TimeoutError' });
   assert.equal(explainBrowserError(timeout, { name: 'טיב טעם' }, 'open'),
@@ -222,4 +222,9 @@ test('pageGate tells a check the browser can pass from a block page it cannot', 
   assert.equal(pageGate({ title: 'ויקטורי', text: 'Sorry, you have been blocked' }), 'blocked');
   // Cloudflare's script on an ordinary page is not a check.
   assert.equal(pageGate({ title: 'ויקטורי אונליין', text: 'מבצעים השבוע' }), null);
+});
+
+test('--hide-automation: Chrome starts without the automation switch and without navigator.webdriver', () => {
+  assert.deepEqual(HIDE_AUTOMATION.ignoreDefaultArgs, ['--enable-automation']);
+  assert.deepEqual(HIDE_AUTOMATION.args, ['--disable-blink-features=AutomationControlled']);
 });
