@@ -39,7 +39,11 @@ const ask = async q => {
   try { return (await rl.question(q)).trim(); } finally { rl.close(); }
 };
 
-// The chain's site, on a line of its own so the terminal makes it a link.
+// Green for good news, red for bad, on a terminal only (and not with NO_COLOR).
+const GREEN = 32, RED = 31;
+const paint = (stream, code, text) => (stream.isTTY && !process.env.NO_COLOR ? `\x1b[${code}m${text}\x1b[0m` : text);
+
+// The chain's site, on a line of its own (uncoloured) so the terminal makes it a link.
 const siteOf = p => browserOf(p)?.home || p?.site || '';
 const withSite = (line, p) => (siteOf(p) ? `${line}\n  ${siteOf(p)}` : line);
 
@@ -58,7 +62,8 @@ const browser = {
 
 // An error as one readable line (the stack only with DEBUG=1).
 const report = (e, line) => {
-  console.error('✗ ' + line);
+  const [first, ...rest] = String(line).split('\n');
+  console.error([paint(process.stderr, RED, '✗ ' + first), ...rest].join('\n'));
   if (process.env.DEBUG) console.error(e);
 };
 
@@ -125,7 +130,7 @@ try {
           step = 'session';
           const s = await b.session(delivery);
           const line = `${p.name}: ${s ? 'מחוברים' : 'לא מחוברים'}${delivery?.branchName ? ' · ' + delivery.branchName : ''}`;
-          console.log(s ? line : withSite(line, p));
+          console.log(s ? paint(process.stdout, GREEN, '✓ ' + line) : withSite(paint(process.stdout, RED, '✗ ' + line), p));
         } catch (e) {
           report(e, withSite(explainBrowserError(e, p, step), p));
           process.exitCode = 1;

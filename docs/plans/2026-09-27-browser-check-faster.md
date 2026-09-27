@@ -24,6 +24,9 @@ didn't say where to go to try it by hand.
 - **The site under a failure.** An error line and a "not signed in" line get
   the chain's home page (`browser.home`, else `site`) on a line of its own, so
   the terminal makes it a link.
+- **Colours.** A signed-in chain is a green `✓` line, a failed or signed-out
+  one a red `✗` line (every CLI error is red). Colour only on a terminal and
+  not with `NO_COLOR`; the site's address stays uncoloured.
 - **Tabs close by themselves.** `open(p)` also hands back `close()`, which
   closes that chain's tab. The check closes it as soon as the chain's line is
   printed, and a run closes it once the chain's cart is built, skipped or
