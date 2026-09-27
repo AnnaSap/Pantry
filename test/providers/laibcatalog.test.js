@@ -79,3 +79,11 @@ test('priceFile takes the newest PriceFull of the store, gzip or not', async () 
   assert.equal(await src.priceFile('1', portal(listing, blobs)), null, 'no file for the store');
   await assert.rejects(src.priceFile('9', portal([])), /לא מציג כרגע אף קובץ/, 'an empty listing (as seen at midnight) says so');
 });
+
+test('the real listing (2026-09-27): every file names its branch, and the file name agrees', () => {
+  const listing = JSON.parse(readFileSync(new URL('../fixtures/victory/getfiles.json', import.meta.url), 'utf8'));
+  assert.deepEqual(Object.keys(listing[0]).sort(), ['branchNumber', 'fileDate', 'fileName', 'fileSize', 'fileType']);
+  assert.deepEqual([...new Set(listing.map(e => e.fileType))].sort(), ['price', 'pricefull', 'promo', 'stores']);
+  for (const e of listing.filter(e => e.fileType !== 'stores')) assert.equal(storeOfFile(e.fileName), e.branchNumber, e.fileName);
+  assert.equal(listing.find(e => e.fileType === 'stores').branchNumber, 0);
+});

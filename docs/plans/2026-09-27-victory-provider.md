@@ -1,6 +1,6 @@
 # Victory as a provider
 
-Status: implemented on branch `victory-provider` (2026-09-27).
+Status: merged (PR #11, 2026-09-27); price files verified against the live portal the same morning.
 
 ## What we found
 
@@ -43,15 +43,33 @@ Lenient parsing, because the file side is unverified:
 - An empty listing throws a clear Hebrew error ("לא מציג כרגע אף קובץ") instead of
   "no price file for store N".
 
-## To confirm
+## Verified 2026-09-27 11:13 (the price files)
 
-- In the morning: `getfiles` lists PriceFull files; their names carry the store as assumed;
-  `/webapi/<chain>/<fileName>` downloads them; the XML uses `ItemCode/ItemName/ItemPrice/bIsWeighted`.
+- `getfiles` listed 902 entries for Victory: `{branchNumber, fileName, fileType, fileDate
+  ('2026-09-27 05:04:14'), fileSize ('447.79 KB')}`; types `stores` (1, branchNumber 0), `pricefull`
+  (70, one per branch), `promofull` (70), `price` / `promo` (hourly deltas). It was `[]` at 00:20:
+  the day's files appear during the morning (PriceFull stamped ~05:00).
+- Names: `PriceFull7290696200003-001-009-20260927-050414.gz`, `Stores7290696200003-000-20260927060100-060100.gz`;
+  `storeOfFile` agrees with `branchNumber` on every entry.
+- `/webapi/<chain>/<fileName>` → `application/x-gzip`, UTF-8 XML without a BOM. PriceFull is the
+  standard `<Root><Items><Item>` (8,254 items at store 009, 426 weighed, priced per kg,
+  `UnitOfMeasure` "1 קילוגרם"); Stores is the standard `<Store>` with `City` for all but two
+  (צמח, and 097 "אינטרנט"). One typo in the data: store 009's city is "תל אבית יפה".
+  The `<Product>` / `<Branch>` leniency was not needed but stays harmless.
+- End to end with `lib/providers/victory.js`: "תל אביב - יפו" → 016 פלורנטין (city "תל אביב");
+  ירושלים → 089 מלחה, חיפה → 027 שער העליה; `search('חלב 3%')` → 7.35 / 8.9 / 10.5 …; a cart of
+  2 × milk + 0.5 kg tomatoes + an unknown code → 22.15 with the unknown line marked missing.
+  Stores + index load in ~1.3 s.
+- Fixtures: `test/fixtures/victory/getfiles.json`, `stores.xml`, `pricefull-009.xml`,
+  `pricefull-016.xml` — trimmed from the real files.
+
+## Still to confirm
+
 - With an account and `RUNNER=browser`: the shop loads in the household's Chrome and
   retailer 1470 is right (`npm run order -- browser`).
 
 ## Tests
 
-`test/providers/laibcatalog.test.js` (the real `getbranches` answer as a fixture, a stubbed
-listing and files), `test/providers/victory.test.js` (guest pricing end to end, mode switch,
-browser runner), registry lists in `index.test.js` and `ordering/browser.test.js`.
+`test/providers/laibcatalog.test.js` (the real `getbranches` answer and listing, plus stubbed
+edge cases), `test/providers/victory.test.js` (guest pricing end to end on the real trimmed files,
+mode switch, browser runner), registry lists in `index.test.js` and `ordering/browser.test.js`.
