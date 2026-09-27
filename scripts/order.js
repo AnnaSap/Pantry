@@ -22,7 +22,7 @@
 import { createInterface } from 'node:readline/promises';
 import { PROVIDERS, providerById, providerSummary, credsFor, runnerFor, isEnabled, withFetch } from '../lib/providers/index.js';
 import { deliveryAddress, addressText } from '../lib/core/delivery.js';
-import { createBrowser, explainBrowserError } from '../lib/ordering/browser.js';
+import { createBrowser, explainBrowserError, browserOf } from '../lib/ordering/browser.js';
 
 const [cmd, ...args] = process.argv.slice(2);
 const out = v => console.log(JSON.stringify(v, null, 2));
@@ -38,12 +38,19 @@ const ask = async q => {
   try { return (await rl.question(q)).trim(); } finally { rl.close(); }
 };
 
+// The chain's site, on a line of its own so the terminal makes it a link.
+const siteOf = p => browserOf(p)?.home || p?.site || '';
+const withSite = (line, p) => (siteOf(p) ? `${line}\n  ${siteOf(p)}` : line);
+
 // Chrome opens only when a browser chain is reached. A chain that isn't
-// signed in waits for the household: Enter looks again, "s" skips it.
+// signed in waits for the household: Enter looks again, "s" skips it. Chains
+// are checked in parallel, so their questions take turns.
+let asking = Promise.resolve();
 const browser = {
   ...createBrowser({
     log: { info: m => console.error(m) },
-    onSignedOut: async p => (await ask(`לא מחוברים ל${p.name}. התחברו בלשונית שנפתחה ולחצו Enter (או s לדלג): `)).toLowerCase() !== 's',
+    onSignedOut: p => (asking = asking.then(async () =>
+      (await ask(withSite(`לא מחוברים ל${p.name}. התחברו בלשונית שנפתחה ולחצו Enter (או s לדלג):`, p) + '\n> ')).toLowerCase() !== 's')),
   }),
   explain: explainBrowserError,
 };
@@ -104,10 +111,11 @@ try {
       const ids = args.length ? args : Object.keys(PROVIDERS).filter(id => isEnabled(PROVIDERS[id]) && runnerFor(PROVIDERS[id]) === 'browser');
       if (!ids.length) { console.error('no provider has PROVIDER_<ID>_RUNNER=browser — name one: npm run order -- browser <id>'); process.exitCode = 1; break; }
       const address = deliveryAddress();
-      // One chain failing (blocked, slow, closed tab) doesn't stop the others.
-      for (const id of ids) {
+      // Every chain's tab at once; one failing (blocked, slow, closed tab)
+      // doesn't stop the others. A failure names the site to try by hand.
+      await Promise.all(ids.map(async id => {
         const p = provider(id);
-        if (!p.browser) { console.error(`${id}: no browser support`); continue; }
+        if (!p.browser) { console.error(`${id}: no browser support`); return; }
         let step = 'open';
         try {
           const b = await browser.open(p);
@@ -115,12 +123,14 @@ try {
           const delivery = await withFetch(p, b.fetchFn).resolveDelivery(address);
           step = 'session';
           const s = await b.session(delivery);
-          console.log(`${p.name}: ${s ? 'מחוברים' : 'לא מחוברים'}${delivery?.branchName ? ' · ' + delivery.branchName : ''}`);
+          const line = `${p.name}: ${s ? 'מחוברים' : 'לא מחוברים'}${delivery?.branchName ? ' · ' + delivery.branchName : ''}`;
+          console.log(s ? line : withSite(line, p));
         } catch (e) {
-          report(e, explainBrowserError(e, p, step));
+          report(e, withSite(explainBrowserError(e, p, step), p));
           process.exitCode = 1;
         }
-      }
+      }));
+      await asking;
       await ask('Enter לסגירת הדפדפן: ');
       break;
     }
@@ -134,7 +144,7 @@ try {
 } catch (e) {
   // Only `browser` talks through Chrome; elsewhere the error's own words are right.
   const oneLine = String(e?.message || e).split('\n')[0] + ([e?.code && `code ${e.code}`, e?.status && `HTTP ${e.status}`].filter(Boolean).join(', ').replace(/^(.+)$/, ' [$1]'));
-  report(e, cmd === 'browser' ? explainBrowserError(e, PROVIDERS[args[0]]) : oneLine);
+  report(e, cmd === 'browser' ? withSite(explainBrowserError(e, PROVIDERS[args[0]]), PROVIDERS[args[0]]) : oneLine);
   process.exitCode = 1;
 } finally {
   await browser.close();

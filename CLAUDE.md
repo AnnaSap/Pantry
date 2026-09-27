@@ -143,8 +143,10 @@ docs/plans/         implementation plans, committed (see Conventions)
   automated Chrome after a few visits on 2026-09-26 (reported as `blocked`). Errors from a browser
   chain go through `explainBrowserError(e, p, step)` → one Hebrew line (blocked / page timeout /
   closed tab / network / other + code, HTTP status); `npm run order -- browser` reports it per chain
-  and goes on to the next (stack only with `DEBUG=1`). Pages wait for `domcontentloaded`, `load`
-  gets 15 s of grace (Tiv Taam's full load timed out after 60 s).
+  and goes on to the next (stack only with `DEBUG=1`). Pages wait for `domcontentloaded` only (Tiv Taam's full load timed out after 60 s);
+  the session is then polled (`settle`, every 1 s for up to 10 s from opening) instead of fixed waits,
+  and `npm run order -- browser` checks every chain in parallel (sign-in prompts take turns) and prints
+  the chain's site under any failure or "not signed in" line.
 - Stale runs: heartbeat older than 3 min → `stale`; the app offers "המשך" which re-enters
   `continueRun`. `setCart` always replaces the provider's cart, so re-running is safe.
 

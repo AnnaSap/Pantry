@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pageRequest, pageResponse, pageFetch, createSniffer, browserOf, profileDir, explainBrowserError } from '../../lib/ordering/browser.js';
+import { pageRequest, pageResponse, pageFetch, createSniffer, browserOf, profileDir, explainBrowserError, settle } from '../../lib/ordering/browser.js';
 import { jsonFetch } from '../../lib/providers/http.js';
 import { runnerFor, modeFor, providerById, isEnabled, PROVIDERS, withFetch } from '../../lib/providers/index.js';
 import tivtaam from '../../lib/providers/tivtaam.js';
@@ -194,4 +194,23 @@ test('explainBrowserError turns a crash into one line saying what failed and wha
   assert.match(explainBrowserError(new Error('page.goto: net::ERR_NAME_NOT_RESOLVED at https://x'), { name: 'רמי לוי' }, 'open'), /^רמי לוי \(פתיחת האתר\): שגיאת רשת \(net::ERR_NAME_NOT_RESOLVED\)/);
   assert.equal(explainBrowserError(Object.assign(new Error('cart → HTTP 500: oops\nmore'), { status: 500 }), { name: 'חצי חינם' }), 'חצי חינם: cart → HTTP 500: oops [HTTP 500]');
   assert.equal(explainBrowserError(new Error('boom'), null), 'boom');
+});
+
+test('settle answers as soon as the page holds a session, and gives up after the window', async () => {
+  let t = 0, looks = 0;
+  const clock = { now: () => t, sleep: async ms => { t += ms; }, pollMs: 500 };
+  // Signed in: the first look that finds it ends the wait.
+  const found = await settle(async () => (++looks >= 3 ? { token: 'x' } : null), 10_000, clock);
+  assert.deepEqual(found, { token: 'x' });
+  assert.equal(looks, 3);
+  assert.equal(t, 1000);
+  // Signed out: looks until the window closes, then null (one last look at the deadline).
+  t = 0; looks = 0;
+  assert.equal(await settle(async () => { looks++; return null; }, 2200, clock), null);
+  assert.equal(t, 2200);
+  assert.equal(looks, 6);
+  // Already past the window: one look, no wait.
+  t = 5000; looks = 0;
+  assert.equal(await settle(async () => { looks++; return null; }, 1000, clock), null);
+  assert.equal(looks, 1);
 });
