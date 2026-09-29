@@ -11,7 +11,11 @@
 //   npm run order -- status <id>
 //   npm run order -- browser [id…]              open Chrome on the chains built from the browser
 //                                               (PROVIDER_<ID>_RUNNER=browser), say where the
-//                                               household is signed in, wait while it signs in
+//                                               household is signed in, wait while it signs in;
+//                                               each tab closes once its chain is checked
+//   … --hide-automation                         (browser, start, run) Chrome doesn't announce that
+//                                               it is automated; off by default, for shops whose
+//                                               Cloudflare blocks the automated Chrome
 //
 // start and run also build the browser chains: Chrome opens with its own
 // profile (~/.pantry/browser), and a chain that isn't signed in waits for
@@ -22,9 +26,14 @@
 import { createInterface } from 'node:readline/promises';
 import { PROVIDERS, providerById, providerSummary, credsFor, runnerFor, isEnabled, withFetch } from '../lib/providers/index.js';
 import { deliveryAddress, addressText } from '../lib/core/delivery.js';
-import { createBrowser, explainBrowserError } from '../lib/ordering/browser.js';
+import { createBrowser, explainBrowserError, browserOf } from '../lib/ordering/browser.js';
 
-const [cmd, ...args] = process.argv.slice(2);
+// --hide-automation (anywhere on the line; browser, start, run): Chrome does
+// not announce that it is automated — for shops whose Cloudflare blocks the
+// automated Chrome. Off by default; see HIDE_AUTOMATION in lib/ordering/browser.js.
+const argv = process.argv.slice(2);
+const hideAutomation = argv.includes('--hide-automation');
+const [cmd, ...args] = argv.filter(a => a !== '--hide-automation');
 const out = v => console.log(JSON.stringify(v, null, 2));
 
 function provider(id) {
@@ -38,19 +47,34 @@ const ask = async q => {
   try { return (await rl.question(q)).trim(); } finally { rl.close(); }
 };
 
+// Green for good news, red for bad, on a terminal only (and not with NO_COLOR).
+const GREEN = 32, RED = 31;
+const paint = (stream, code, text) => (stream.isTTY && !process.env.NO_COLOR ? `\x1b[${code}m${text}\x1b[0m` : text);
+
+// The chain's site, on a line of its own (uncoloured) so the terminal makes it a link.
+const siteOf = p => browserOf(p)?.home || p?.site || '';
+const withSite = (line, p) => (siteOf(p) ? `${line}\n  ${siteOf(p)}` : line);
+
 // Chrome opens only when a browser chain is reached. A chain that isn't
-// signed in waits for the household: Enter looks again, "s" skips it.
+// signed in waits for the household: Enter looks again, "s" skips it. Chains
+// are checked in parallel, so their questions take turns.
+let asking = Promise.resolve();
 const browser = {
   ...createBrowser({
+    hideAutomation,
     log: { info: m => console.error(m) },
-    onSignedOut: async p => (await ask(`לא מחוברים ל${p.name}. התחברו בלשונית שנפתחה ולחצו Enter (או s לדלג): `)).toLowerCase() !== 's',
+    onSignedOut: p => (asking = asking.then(async () =>
+      (await ask(withSite(`לא מחוברים ל${p.name}. התחברו בלשונית שנפתחה ולחצו Enter (או s לדלג):`, p) + '\n> ')).toLowerCase() !== 's')),
+    onChallenge: p => (asking = asking.then(async () =>
+      (await ask(withSite(`${p.name} בודק שזה לא בוט (Cloudflare). אשרו בלשונית שנפתחה (תיבת הסימון, אם יש) ולחצו Enter (או s לדלג):`, p) + '\n> ')).toLowerCase() !== 's')),
   }),
   explain: explainBrowserError,
 };
 
 // An error as one readable line (the stack only with DEBUG=1).
 const report = (e, line) => {
-  console.error('✗ ' + line);
+  const [first, ...rest] = String(line).split('\n');
+  console.error([paint(process.stderr, RED, '✗ ' + first), ...rest].join('\n'));
   if (process.env.DEBUG) console.error(e);
 };
 
@@ -104,37 +128,40 @@ try {
       const ids = args.length ? args : Object.keys(PROVIDERS).filter(id => isEnabled(PROVIDERS[id]) && runnerFor(PROVIDERS[id]) === 'browser');
       if (!ids.length) { console.error('no provider has PROVIDER_<ID>_RUNNER=browser — name one: npm run order -- browser <id>'); process.exitCode = 1; break; }
       const address = deliveryAddress();
-      // One chain failing (blocked, slow, closed tab) doesn't stop the others.
-      for (const id of ids) {
+      // Every chain's tab at once; one failing (blocked, slow, closed tab)
+      // doesn't stop the others. A failure names the site to try by hand.
+      await Promise.all(ids.map(async id => {
         const p = provider(id);
-        if (!p.browser) { console.error(`${id}: no browser support`); continue; }
-        let step = 'open';
+        if (!p.browser) { console.error(`${id}: no browser support`); return; }
+        let step = 'open', b = null;
         try {
-          const b = await browser.open(p);
+          b = await browser.open(p);
           step = 'delivery';
           const delivery = await withFetch(p, b.fetchFn).resolveDelivery(address);
           step = 'session';
           const s = await b.session(delivery);
-          console.log(`${p.name}: ${s ? 'מחוברים' : 'לא מחוברים'}${delivery?.branchName ? ' · ' + delivery.branchName : ''}`);
+          const line = `${p.name}: ${s ? 'מחוברים' : 'לא מחוברים'}${delivery?.branchName ? ' · ' + delivery.branchName : ''}`;
+          console.log(s ? paint(process.stdout, GREEN, '✓ ' + line) : withSite(paint(process.stdout, RED, '✗ ' + line), p));
         } catch (e) {
-          report(e, explainBrowserError(e, p, step));
+          report(e, withSite(explainBrowserError(e, p, step), p));
           process.exitCode = 1;
+        } finally {
+          await b?.close();
         }
-      }
-      await ask('Enter לסגירת הדפדפן: ');
+      }));
       break;
     }
     case 'status':
       await withDb(async r => out(args[0] ? await r.getRun(args[0]) : await r.listRuns(10)));
       break;
     default:
-      console.error('usage: npm run order -- providers | search <provider> <q> | delivery <provider> | login <provider> | start | run <id> | status [id] | browser [id…]');
+      console.error('usage: npm run order -- providers | search <provider> <q> | delivery <provider> | login <provider> | start | run <id> | status [id] | browser [id…]  (browser/start/run: --hide-automation)');
       process.exit(1);
   }
 } catch (e) {
   // Only `browser` talks through Chrome; elsewhere the error's own words are right.
   const oneLine = String(e?.message || e).split('\n')[0] + ([e?.code && `code ${e.code}`, e?.status && `HTTP ${e.status}`].filter(Boolean).join(', ').replace(/^(.+)$/, ' [$1]'));
-  report(e, cmd === 'browser' ? explainBrowserError(e, PROVIDERS[args[0]]) : oneLine);
+  report(e, cmd === 'browser' ? withSite(explainBrowserError(e, PROVIDERS[args[0]]), PROVIDERS[args[0]]) : oneLine);
   process.exitCode = 1;
 } finally {
   await browser.close();

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pageRequest, pageResponse, pageFetch, createSniffer, browserOf, profileDir, explainBrowserError } from '../../lib/ordering/browser.js';
+import { pageRequest, pageResponse, pageFetch, createSniffer, browserOf, profileDir, explainBrowserError, settle, pageGate, HIDE_AUTOMATION } from '../../lib/ordering/browser.js';
 import { jsonFetch } from '../../lib/providers/http.js';
 import { runnerFor, modeFor, providerById, isEnabled, PROVIDERS, withFetch } from '../../lib/providers/index.js';
 import tivtaam from '../../lib/providers/tivtaam.js';
@@ -184,7 +184,7 @@ test('hazihinam: inside the browser general/init has no guest token, and search 
 test('explainBrowserError turns a crash into one line saying what failed and what to try', () => {
   const blocked = Object.assign(new Error('keshetteamim branches: האתר חוסם גישה משרתים (Cloudflare) — אפשר להריץ את הספק הזה ממחשב ביתי (PROVIDER_<ID>_RUNNER=external)'), { code: 'blocked', status: 403 });
   assert.equal(explainBrowserError(blocked, { name: 'קשת טעמים' }, 'delivery'),
-    'קשת טעמים (איתור הסניף): האתר חוסם גם את הדפדפן (Cloudflare) — פתחו את האתר בלשונית שנפתחה; אם הוא נפתח שם, הריצו שוב. אם לא, הרשת הזאת לא זמינה מהמחשב הזה');
+    'קשת טעמים (איתור הסניף): האתר חוסם את הדפדפן האוטומטי (Cloudflare), גם כשבדפדפן הרגיל שלכם הוא נפתח. אפשר לנסות שוב עם --hide-automation (ואם גם אז, למחוק בדפדפן של האפליקציה את נתוני האתר); אחרת בהזמנה הרשת הזאת מתומחרת בלי חשבון (הקבצים שהרשת מפרסמת / עגלת אורח)');
 
   const timeout = Object.assign(new Error('page.goto: Timeout 60000ms exceeded.\nCall log:\n  - navigating to "https://www.tivtaam.co.il/", waiting until "load"'), { name: 'TimeoutError' });
   assert.equal(explainBrowserError(timeout, { name: 'טיב טעם' }, 'open'),
@@ -194,4 +194,37 @@ test('explainBrowserError turns a crash into one line saying what failed and wha
   assert.match(explainBrowserError(new Error('page.goto: net::ERR_NAME_NOT_RESOLVED at https://x'), { name: 'רמי לוי' }, 'open'), /^רמי לוי \(פתיחת האתר\): שגיאת רשת \(net::ERR_NAME_NOT_RESOLVED\)/);
   assert.equal(explainBrowserError(Object.assign(new Error('cart → HTTP 500: oops\nmore'), { status: 500 }), { name: 'חצי חינם' }), 'חצי חינם: cart → HTTP 500: oops [HTTP 500]');
   assert.equal(explainBrowserError(new Error('boom'), null), 'boom');
+});
+
+test('settle answers as soon as the page holds a session, and gives up after the window', async () => {
+  let t = 0, looks = 0;
+  const clock = { now: () => t, sleep: async ms => { t += ms; }, pollMs: 500 };
+  // Signed in: the first look that finds it ends the wait.
+  const found = await settle(async () => (++looks >= 3 ? { token: 'x' } : null), 10_000, clock);
+  assert.deepEqual(found, { token: 'x' });
+  assert.equal(looks, 3);
+  assert.equal(t, 1000);
+  // Signed out: looks until the window closes, then null (one last look at the deadline).
+  t = 0; looks = 0;
+  assert.equal(await settle(async () => { looks++; return null; }, 2200, clock), null);
+  assert.equal(t, 2200);
+  assert.equal(looks, 6);
+  // Already past the window: one look, no wait.
+  t = 5000; looks = 0;
+  assert.equal(await settle(async () => { looks++; return null; }, 1000, clock), null);
+  assert.equal(looks, 1);
+});
+
+test('pageGate tells a check the browser can pass from a block page it cannot', () => {
+  assert.equal(pageGate({ title: 'Just a moment...', text: 'Verifying you are human' }), 'check');
+  assert.equal(pageGate({ title: 'www.victoryonline.co.il', challenge: true }), 'check');
+  assert.equal(pageGate({ title: 'Attention Required! | Cloudflare', text: 'Sorry, you have been blocked\nYou are unable to access self-point.com' }), 'blocked');
+  assert.equal(pageGate({ title: 'ויקטורי', text: 'Sorry, you have been blocked' }), 'blocked');
+  // Cloudflare's script on an ordinary page is not a check.
+  assert.equal(pageGate({ title: 'ויקטורי אונליין', text: 'מבצעים השבוע' }), null);
+});
+
+test('--hide-automation: Chrome starts without the automation switch and without navigator.webdriver', () => {
+  assert.deepEqual(HIDE_AUTOMATION.ignoreDefaultArgs, ['--enable-automation']);
+  assert.deepEqual(HIDE_AUTOMATION.args, ['--disable-blink-features=AutomationControlled']);
 });

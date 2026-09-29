@@ -239,12 +239,13 @@ test('browser providers wait for the browser runner, which builds them through t
     const away = fakeProvider('away');
     for (const p of [home, away]) p.browser = { home: 'https://' + p.id + '.test/' };
     // What lib/ordering/browser.js createBrowser hands the runner: a page fetchFn and the page's session.
-    const opened = [];
+    const opened = [], closed = [];
     const pageFetchFn = async () => {};
     const browser = {
       async open(p) {
         opened.push(p.id);
-        return { fetchFn: pageFetchFn, session: async delivery => (p.id === 'home' ? { token: 'from-page', branchId: delivery.branchId } : null) };
+        return { fetchFn: pageFetchFn, session: async delivery => (p.id === 'home' ? { token: 'from-page', branchId: delivery.branchId } : null),
+                 close: async () => { closed.push(p.id); } };
       },
     };
     const benv = { ...env, PROVIDER_HOME_RUNNER: 'browser', PROVIDER_AWAY_RUNNER: 'browser' };
@@ -259,6 +260,7 @@ test('browser providers wait for the browser runner, which builds them through t
     d = await atHome.getRun(id);
     const st = Object.fromEntries(d.providers.map(p => [p.provider, p]));
     assert.deepEqual(opened, ['away', 'home']);
+    assert.deepEqual(closed, ['away', 'home']); // each chain's tab closes when it is done, signed in or not
     assert.equal(st.home.status, 'done');
     assert.equal(home.calls.some(c => c[0] === 'login'), false, 'the page\'s session, no sign-in');
     assert.equal(home.calls.find(c => c[0] === 'setCart')[1][0].productId, 'm1');
@@ -269,5 +271,38 @@ test('browser providers wait for the browser runner, which builds them through t
     const again = await onVercel.startRun();
     assert.deepEqual(await onVercel.continueRun(again.id, { runner: 'browser' }), { ok: true, finished: true });
     assert.ok((await onVercel.getRun(again.id)).providers.every(p => p.status === 'failed' && /מהדפדפן/.test(p.error)));
+  } finally { await sql.end(); }
+});
+
+test('a chain whose site blocks the browser is priced from its guest mode (the price files), and says so', { skip }, async () => {
+  const sql = await freshDb();
+  try {
+    await seedItems(sql, [{ id: 'milk', name: 'חלב', baseline: 2, qty: 0 }]);
+    await pin(sql, 'walled', 'milk', 'm1');
+    // Like Victory: the shop with an account, the price files without one.
+    const shop = fakeProvider('walled'), files = fakeProvider('walled');
+    shop.browser = { home: 'https://walled.test/' };
+    const walled = { ...shop, guest: true, forMode: m => (m === 'guest' ? files : shop) };
+    const browser = {
+      async open() { throw Object.assign(new Error('פייק walled: האתר חסם את הדפדפן האוטומטי (Cloudflare)'), { code: 'blocked' }); },
+      explain: e => e.message,
+    };
+    const benv = { ...env, PROVIDER_WALLED_RUNNER: 'browser' };
+    const r = createRunner({ sql, providers: { walled }, env: benv, browser, report: async () => ({ ok: true }), log: { error() {} } });
+    const { id } = await r.startRun();
+    assert.deepEqual(await r.continueRun(id, { runner: 'browser' }), { ok: true, finished: true });
+    const [row] = (await r.getRun(id)).providers;
+    assert.equal(row.status, 'done');
+    assert.match(row.error, /האתר חסם את הדפדפן \(הגנה מבוטים\) — המחירים מהקבצים שהרשת מפרסמת/);
+    assert.equal(shop.calls.length, 0, 'nothing went to the shop');
+    assert.equal(files.calls.find(c => c[0] === 'login')[1].user, '', 'priced as a guest');
+    assert.ok(files.calls.some(c => c[0] === 'setCart'));
+
+    // Any other browser failure still fails the chain.
+    browser.open = async () => { throw new Error('boom'); };
+    const again = await r.startRun();
+    await r.continueRun(again.id, { runner: 'browser' });
+    const [row2] = (await r.getRun(again.id)).providers;
+    assert.equal(row2.status, 'failed'); assert.match(row2.error, /boom/);
   } finally { await sql.end(); }
 });

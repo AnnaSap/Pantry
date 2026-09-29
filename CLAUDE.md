@@ -143,8 +143,22 @@ docs/plans/         implementation plans, committed (see Conventions)
   automated Chrome after a few visits on 2026-09-26 (reported as `blocked`). Errors from a browser
   chain go through `explainBrowserError(e, p, step)` → one Hebrew line (blocked / page timeout /
   closed tab / network / other + code, HTTP status); `npm run order -- browser` reports it per chain
-  and goes on to the next (stack only with `DEBUG=1`). Pages wait for `domcontentloaded`, `load`
-  gets 15 s of grace (Tiv Taam's full load timed out after 60 s).
+  and goes on to the next (stack only with `DEBUG=1`). Pages wait for `domcontentloaded` only (Tiv Taam's full load timed out after 60 s);
+  the session is then polled (`settle`, every 1 s for up to 10 s from opening) instead of fixed waits,
+  and `npm run order -- browser` checks every chain in parallel (sign-in prompts take turns) and prints
+  the chain's site under any failure or "not signed in" line. Each chain's tab closes when the chain is
+  done (`open(p).close()`, in the check and in runs); nothing waits for Enter to close the browser.
+  A tab that opens on a bot check (`pageGate` → `'check'`, "Just a moment…") gets 20 s for Chrome to pass
+  it, then `onChallenge` asks the household to tick it in the tab; a block page (`'blocked'`, "Sorry, you
+  have been blocked") fails at once with `code: 'blocked'`. In a run, a `blocked` browser chain with a guest
+  mode is priced from it (`forMode('guest')`, note stored in `order_run_providers.error`). On 2026-09-27
+  SelfPoint's Cloudflare (self-point.com) hard-blocked the automated Chrome for Victory and Keshet Teamim
+  while the household's everyday Chrome got in. The household then chose an opt-in exception to "no
+  stealth": `--hide-automation` on `npm run order` (browser / start / run; off by default) launches Chrome
+  with `HIDE_AUTOMATION` (no `--enable-automation`, `AutomationControlled` off → `navigator.webdriver`
+  false) and nothing more. Verified 2026-09-27: with the flag a fresh profile gets through Keshet Teamim's
+  Cloudflare, without it the same fresh profile is blocked; a profile that was blocked before stays
+  blocked even with the flag until the site's cookies are cleared. Still no captcha solving.
 - Stale runs: heartbeat older than 3 min → `stale`; the app offers "המשך" which re-enters
   `continueRun`. `setCart` always replaces the provider's cart, so re-running is safe.
 
@@ -227,7 +241,7 @@ docs/plans/         implementation plans, committed (see Conventions)
   only `RUNNER=browser` (or `external`) can reach it.
 - **Bot protection.** Some sites answer servers with a challenge page. `jsonFetch` detects it
   (`code: 'blocked'`) and the run reports it; the app never spoofs TLS fingerprints or uses
-  stealth automation to get past it (declined 2026-09-26). The legitimate route for such a chain
+  stealth automation to get past it (declined 2026-09-26; the one exception is the CLI's opt-in `--hide-automation`, above). The legitimate route for such a chain
   is its published price files, or `PROVIDER_<ID>_RUNNER=external` from a home machine.
 - `GET /api/products?probe=1` (and the tab's "בדיקת חיבור לסופרים מהשרת" button) reaches every
   enabled chain once from the server, so production reachability is visible without a run.

@@ -295,9 +295,23 @@ order on the supermarket's site. Nothing is ordered by the app itself.
   2. Nothing to set: `PROVIDER_<ID>_RUNNER` defaults to `browser`, so the app
      leaves every chain (but Osher Ad) to you. Set `RUNNER=vercel` for a chain
      the server should build instead.
-  3. `npm run order -- browser` opens Chrome with a tab per chain and says
-     where you are signed in; sign in in each tab (captchas and SMS codes are
-     yours to type), then press Enter. The profile (`~/.pantry/browser`,
+  3. `npm run order -- browser` opens Chrome with a tab per chain (all at
+     once) and says where you are signed in — a chain you are already signed
+     in to answers within a few seconds; a chain that fails or isn't signed in
+     prints its site's address to open by hand. Sign in in each tab (captchas
+     and SMS codes are yours to type), then press Enter. Each tab closes by
+     itself once its chain is checked, and Chrome when all are. If a site
+     shows a "not a robot" check, tick it in the tab when asked. Some shops
+     (Victory and Keshet Teamim, on the SelfPoint platform) block the
+     automated Chrome outright even though your own browser gets in. By
+     default the app doesn't disguise its Chrome, and an order prices those
+     chains from their published price files instead. To get into them
+     anyway, add `--hide-automation` (`npm run order -- browser
+     --hide-automation`, also for `start` / `run`): Chrome then doesn't say it
+     is automated. Off by default, and it may go against the shop's terms of
+     use. A profile the site already blocked stays blocked until you delete
+     that site's data in the app's Chrome (🔒 in the address bar → *Cookies
+     and site data* → delete). The profile (`~/.pantry/browser`,
      `PANTRY_BROWSER_PROFILE`) keeps you signed in for the next runs — it
      holds live sessions, so keep it private.
   4. To order: `npm run order -- start` builds every chain's cart (the browser
