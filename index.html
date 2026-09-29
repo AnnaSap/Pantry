@@ -155,6 +155,10 @@
   .min.bad,.cart-note.bad{color:var(--rust)}
   .prov{margin-top:6px}
   .prov.best .cat{color:var(--amber)}
+  .prov .cat.head{align-items:center;margin-top:28px;padding-bottom:8px;font-size:1.05rem;font-weight:700;letter-spacing:0}
+  .prov .cat.head .who{display:flex;align-items:center;gap:10px;min-width:0}
+  .prov .cat.head .count{font-size:.8rem}
+  .logo{height:36px;max-width:96px;padding:3px 5px;border-radius:8px;background:#fff;object-fit:contain;flex:none}
   .cmp{width:100%;border-collapse:collapse;margin-top:8px;font-size:.9rem}
   .cmp td{padding:5px 2px;border-bottom:1px solid var(--line)}
   .cmp td:last-child{text-align:left;white-space:nowrap}
@@ -1041,8 +1045,8 @@ function providerBlock(p, items, best) {
   const perKg = i => i.sold_by === 'weight' ? '/ק"ג' : '';
   const how = provHow(p.provider);
   return `<div class="prov ${best ? 'best' : ''}">
-    <div class="cat">
-      <span>${esc(provName(p.provider))}${p.branch ? (how === 'pickup' ? ' · איסוף מ' : how === 'store' ? ' · בסניף ' : ' · ') + esc(p.branch) : ''}${best ? ' · הכי זול' : ''}</span>
+    <div class="cat head">
+      <span class="who"><img class="logo" src="/logos/${esc(p.provider)}.png" alt="" onerror="this.remove()"><span>${esc(provName(p.provider))}${p.branch ? (how === 'pickup' ? ' · איסוף מ' : how === 'store' ? ' · בסניף ' : ' · ') + esc(p.branch) : ''}${best ? ' · הכי זול' : ''}</span></span>
       <span class="count ${p.status === 'failed' ? 'warn' : ''}">${provStatus(p)}${p.status !== 'done' && p.step ? ' · ' + esc(p.step) : ''}</span>
     </div>
     ${p.error ? `<div class="cart-note ${p.status === 'failed' || p.status === 'skipped' ? 'bad' : ''}">${esc(p.error)}</div>` : ''}
