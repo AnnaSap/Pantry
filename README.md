@@ -1,4 +1,4 @@
-# בייסליין מלאי — shared household pantry list
+# Pantry Inventory Baseline — shared household pantry list
 
 Static `index.html` + a few Vercel Functions, backed by Supabase (Postgres + Auth).
 
