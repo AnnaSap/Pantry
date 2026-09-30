@@ -1056,7 +1056,6 @@ function runView() {
       <div class="zone-name">הזמנה מ${esc(runDate(run.started_at))}</div>
       <div class="zone-meta">${RUN_STATUS[run.status] || run.status}</div>
     </div>
-    <div class="zone-meta">${run.item_count} פריטים${run.started_by ? ' · ' + esc(run.started_by) : ''}</div>
     ${run.error ? `<div class="notice">${esc(run.error)}</div>` : ''}
     ${run.status === 'running' ? '<div class="syncing">מתעדכן כל כמה שניות…</div>' : ''}
     ${shown.map(p => providerBlock(p, items.filter(i => i.provider === p.provider), p.provider === best, isOpen(p))).join('')}
