@@ -42,8 +42,8 @@ async function seedItems(sql, rows) {
   let n = 0;
   for (const r of rows) {
     // "Missing" is derived: qty < min_qty (the seeds keep min 1, so qty 0 = missing).
-    await sql`insert into items (id, name, min_qty, baseline_qty, qty, unit, level, category, sort_order, unit_weight_g)
-              values (${r.id}, ${r.name}, ${r.min ?? 1}, ${r.baseline ?? 3}, ${r.qty ?? 0}, '', 'daily', 'produce', ${n++}, ${r.g ?? null})`;
+    await sql`insert into items (id, name, min_qty, baseline_qty, qty, unit, level, category, sort_order, unit_weight_g, pack_size)
+              values (${r.id}, ${r.name}, ${r.min ?? 1}, ${r.baseline ?? 3}, ${r.qty ?? 0}, '', 'daily', 'produce', ${n++}, ${r.g ?? null}, ${r.pack ?? null})`;
   }
 }
 const pin = (sql, provider, item_id, product_id, sold_by = 'unit') =>
@@ -181,6 +181,27 @@ test('a run whose heartbeat stopped goes stale, can be continued, and can be can
 
     assert.deepEqual(await r.continueRun(id, { runner: 'vercel' }), { ok: true, finished: true });
     assert.equal((await r.getRun(id)).run.status, 'done');
+  } finally { await sql.end(); }
+});
+
+test('an item sold in packs orders whole packs, not one product per unit', { skip }, async () => {
+  const sql = await freshDb();
+  try {
+    await seedItems(sql, [
+      { id: 'eggs', name: 'ביצים', min: 6, baseline: 12, qty: 0, pack: 12 },  // wants 12 eggs → 1 tray
+      { id: 'tp', name: 'נייר טואלט', min: 10, baseline: 40, qty: 5, pack: 30 }, // wants 35 rolls → 2 packs
+    ]);
+    await pin(sql, 'fake', 'eggs', 'e1');
+    await pin(sql, 'fake', 'tp', 't1');
+    const fake = fakeProvider('fake');
+    const r = createRunner({ sql, providers: { fake }, env, report: async () => ({ ok: true }) });
+    const { id } = await r.startRun();
+    await r.continueRun(id);
+    const sent = fake.calls.find(c => c[0] === 'setCart')[1];
+    assert.deepEqual(sent.map(l => [l.productId, l.qty]), [['e1', 1], ['t1', 2]]);
+    const by = Object.fromEntries((await r.getRun(id)).items.map(i => [i.item_id, i]));
+    assert.deepEqual([by.eggs.wanted_qty, by.eggs.qty, by.eggs.note], [12, 1, '12 יח׳ → 1 אריזה של 12']);
+    assert.deepEqual([by.tp.wanted_qty, by.tp.qty, by.tp.note], [35, 2, '35 יח׳ → 2 אריזות של 30']);
   } finally { await sql.end(); }
 });
 
