@@ -1059,8 +1059,8 @@ function runView() {
   // Cheapest priced chain first; while the run is going, the ones not priced yet follow.
   const shown = providers.slice().sort((a, b) =>
     (a.status === 'done' ? 0 : 1) - (b.status === 'done' ? 0 : 1) || (a.status === 'done' ? a.total - b.total : 0));
-  // Only the first (cheapest) is open until the household opens or closes one.
-  const isOpen = p => p.provider in provOpen ? provOpen[p.provider] : p === shown[0];
+  // Every chain starts collapsed; its header opens it.
+  const isOpen = p => Boolean(provOpen[p.provider]);
   return `<div class="zone">
     <div class="zone-head">
       <div class="zone-name">הזמנה מ${esc(runDate(run.started_at))}</div>

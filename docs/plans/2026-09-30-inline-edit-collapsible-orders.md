@@ -15,8 +15,8 @@
   "סגירת ההוספה" and the reset-to-seed button under it (reset used to live in edit mode).
 - **Run view.** Chains are listed cheapest first (priced ones by total, then the rest). Each chain
   header toggles its block (`+` / `−`, also Enter/Space); a collapsed header shows the total, or the
-  status while not priced. On opening a run only the first (cheapest) chain is expanded;
-  the household's toggles (`provOpen`) hold until another run is opened.
+  status while not priced. On opening a run every chain is collapsed (at first
+  only the cheapest was expanded; the household asked for all collapsed); the household's toggles (`provOpen`) hold until another run is opened.
 
 No server change; `index.html` only.
 
