@@ -577,7 +577,9 @@ const PROVIDER_STATUS = { pending: 'ממתין', login: 'מתחבר…', cart: '
 // A chain built off Vercel (RUNNER=external | browser) waits for `npm run order` at home.
 const provStatus = p => p.status === 'pending' && p.runner && p.runner !== 'vercel' ? 'ממתין להרצה מהמחשב בבית' : (PROVIDER_STATUS[p.status] || p.status);
 const ITEM_STATUS = { matched: 'בעגלה', unpinned: 'לא נבחר מוצר', needs_weight: 'חסר משקל ליחידה', out_of_stock: 'אזל מהמלאי', not_found: 'המוצר לא נמצא', error: 'שגיאה' };
-const RUN_STATUS = { running: 'רצה…', done: 'הושלמה', failed: 'נכשלה', stale: 'נעצרה' };
+const RUN_STATUS = { running: 'רצה…', done: 'פתוחה', failed: 'נכשלה', stale: 'נעצרה' };
+// A run that built its carts stays open until the household places the order and marks it.
+const runStatus = r => r.status === 'done' && r.ordered_at ? 'הושלמה' : (RUN_STATUS[r.status] || r.status);
 const money = n => n == null ? '—' : '₪' + Number(n).toFixed(2);
 const provOf = id => ((O && O.providers) || (P && P.providers) || []).find(p => p.id === id) || { name: id };
 const provName = id => provOf(id).name;
@@ -642,6 +644,15 @@ async function continueRun(id) {
   try { await api('POST', { action: 'continue', id }, '/api/order'); }
   catch (e) { if (e.code !== 401 && e.code !== 409) orderNote = { ok: false, text: 'לא הצלחתי להמשיך את ההזמנה' }; }
   loadRun();
+}
+// The order was placed on the chain's site (or, with false, it wasn't after all).
+async function markOrdered(id, ordered) {
+  if (orderBusy) return;
+  orderBusy = true; orderNote = null; render();
+  try { await api('POST', { action: 'ordered', id, ordered }, '/api/order'); }
+  catch (e) { if (e.code !== 401) orderNote = { ok: false, text: 'הסימון לא נשמר — נסי שוב' }; }
+  orderBusy = false;
+  await loadRun();
 }
 async function cancelRun(id) {
   if (!confirm('לבטל את ההזמנה שרצה עכשיו?')) return;
@@ -1013,7 +1024,6 @@ function orders() {
   const problems = [];
   if (!O.address.ok) problems.push('כתובת המשלוח לא הוגדרה בשרת (DELIVERY_CITY, DELIVERY_STREET, DELIVERY_HOUSE)');
   if (!enabled.length) problems.push('אף סופר לא פעיל (כל הרשתות כובו עם PROVIDER_<ID>_GUEST=0 ובלי חשבון)');
-  else if (enabled.some(p => p.mode === 'guest')) problems.push('בלי חשבון בסופר העגלה נבנית כאורח: המחירים אמיתיים, אבל להזמנה עצמה צריך להתחבר באתר ולהוסיף את המוצרים');
   if (!O.mail) problems.push('שליחת מייל לא הוגדרה — הדוח יופיע רק כאן');
   const canStart = O.address.ok && enabled.length && list.length && !O.running;
   return `<div class="zone">
@@ -1036,7 +1046,7 @@ function orders() {
         <div class="name">${esc(runDate(r.started_at))}
           <div class="levels">${r.providers.map(p => esc(provName(p.provider)) + ' ' + (p.status === 'done' ? money(p.total) : provStatus(p))).join(' · ')}</div>
         </div>
-        <div class="min ${r.status === 'failed' ? 'bad' : ''}">${RUN_STATUS[r.status] || r.status}</div>
+        <div class="min ${r.status === 'failed' ? 'bad' : ''}">${runStatus(r)}</div>
       </li>`).join('') + '</ul>' : '<div class="cat-empty">עוד לא הייתה הזמנה אוטומטית</div>'}
   </div>`;
 }
@@ -1054,11 +1064,15 @@ function runView() {
   return `<div class="zone">
     <div class="zone-head">
       <div class="zone-name">הזמנה מ${esc(runDate(run.started_at))}</div>
-      <div class="zone-meta">${RUN_STATUS[run.status] || run.status}</div>
+      <div class="zone-meta">${runStatus(run)}</div>
     </div>
     ${run.error ? `<div class="notice">${esc(run.error)}</div>` : ''}
     ${run.status === 'running' ? '<div class="syncing">מתעדכן כל כמה שניות…</div>' : ''}
     ${shown.map(p => providerBlock(p, items.filter(i => i.provider === p.provider), p.provider === best, isOpen(p))).join('')}
+    ${run.status !== 'done' ? '' : run.ordered_at
+      ? `<div class="notice ok">הוזמנה ${esc(runDate(run.ordered_at))}${run.ordered_by ? ' · ' + esc(run.ordered_by) : ''}</div>
+         <button class="ghost" onclick="markOrdered('${run.id}',false)" ${orderBusy ? 'disabled' : ''}>ביטול הסימון — ההזמנה עוד פתוחה</button>`
+      : `<button class="bigbtn" onclick="markOrdered('${run.id}',true)" ${orderBusy ? 'disabled' : ''}>הוזמנה ✓ — סימון ההזמנה כהושלמה</button>`}
     ${run.status === 'stale' || run.waiting ? `<button class="bigbtn" onclick="continueRun('${run.id}')">המשך ההזמנה</button>` : ''}
     ${run.status === 'running' && !run.waiting ? `<button class="ghost" onclick="cancelRun('${run.id}')">ביטול ההזמנה</button>` : ''}
     ${orderNote ? `<div class="mailnote bad" role="status">${esc(orderNote.text)}</div>` : ''}

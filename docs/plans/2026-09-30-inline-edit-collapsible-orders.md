@@ -19,3 +19,14 @@
   the household's toggles (`provOpen`) hold until another run is opened.
 
 No server change; `index.html` only.
+
+## Follow-ups (same day)
+
+- The run view drops the "N פריטים · who started it" line under the run's title.
+- The orders tab no longer shows the "without an account the cart is built as a guest" notice.
+- **A finished run is open until it is ordered.** Building the carts does not place the order, so
+  a run whose status is `done` shows "פתוחה"; after the household places the order on the chain's
+  site they press "הוזמנה ✓" and it shows "הושלמה". Migration `0008_run_ordered.sql` adds
+  `order_runs.ordered_at` / `ordered_by`; `markOrdered(runId, {ordered, by})` in lib/ordering/run.js
+  (only a `done` run), `POST /api/order {action:'ordered', id, ordered}` (false takes the mark back,
+  offered as "ביטול הסימון"). The runner's own `status` values are unchanged.

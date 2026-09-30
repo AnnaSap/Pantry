@@ -14,6 +14,7 @@ import { mailConfigured } from '../lib/core/mail.js';
 //                            (waitUntil; vercel.json gives this function 300 s)
 //   POST {action:'continue', id}   pick a stale/waiting run up again
 //   POST {action:'cancel', id}
+//   POST {action:'ordered', id, ordered?}   the order was placed (false takes it back)
 
 export const config = { maxDuration: 300 };
 
@@ -83,6 +84,10 @@ export default async function handler(req, res) {
     }
     if (action === 'cancel') {
       const ok = await runner.cancelRun(String(body.id || ''));
+      return res.status(ok ? 200 : 409).json({ ok });
+    }
+    if (action === 'ordered') {
+      const ok = await runner.markOrdered(String(body.id || ''), { ordered: body.ordered !== false, by: auth.email });
       return res.status(ok ? 200 : 409).json({ ok });
     }
     return res.status(400).json({ error: 'unknown action' });

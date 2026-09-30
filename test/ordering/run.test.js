@@ -184,6 +184,34 @@ test('a run whose heartbeat stopped goes stale, can be continued, and can be can
   } finally { await sql.end(); }
 });
 
+test('a finished run stays open until it is marked ordered, and the mark can be taken back', { skip }, async () => {
+  const sql = await freshDb();
+  try {
+    await seedItems(sql, [{ id: 'milk', name: 'חלב', baseline: 2, qty: 0 }]);
+    await pin(sql, 'fake', 'milk', 'm1');
+    const r = createRunner({ sql, providers: { fake: fakeProvider('fake') }, env, report: async () => ({ ok: true }), log: { error() {} } });
+    const { id } = await r.startRun();
+    assert.equal(await r.markOrdered(id, { by: 'a@b.c' }), false, 'a running run cannot be marked');
+    await r.continueRun(id, { runner: 'vercel' });
+    let run = (await r.getRun(id)).run;
+    assert.deepEqual([run.status, run.ordered_at], ['done', null]);
+
+    assert.equal(await r.markOrdered(id, { by: 'a@b.c' }), true);
+    run = (await r.getRun(id)).run;
+    assert.ok(run.ordered_at instanceof Date);
+    assert.equal(run.ordered_by, 'a@b.c');
+    assert.ok((await r.listRuns())[0].ordered_at, 'the list carries the mark too');
+
+    assert.equal(await r.markOrdered(id, { ordered: false }), true);
+    run = (await r.getRun(id)).run;
+    assert.deepEqual([run.ordered_at, run.ordered_by], [null, null]);
+
+    const failed = await r.startRun();
+    await r.cancelRun(failed.id);
+    assert.equal(await r.markOrdered(failed.id), false, 'a failed run cannot be marked');
+  } finally { await sql.end(); }
+});
+
 test('an item sold in packs orders whole packs, not one product per unit', { skip }, async () => {
   const sql = await freshDb();
   try {
