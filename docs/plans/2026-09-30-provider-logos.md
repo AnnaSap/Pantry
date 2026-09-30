@@ -14,7 +14,8 @@
 
 ## Sources (2026-09-30)
 
-Tiv Taam, Rami Levy, Yochananof, Osher Ad: the site's own icon / og:image. Shufersal: the header
-logo (`logo-online.png`). Hatzi Hinam, Keshet Teamim: the logo on Hebrew Wikipedia (the shops'
+Chosen by the household: Rami Levy — English Wikipedia (`Rami_Levy_Hashikma_Marketing_logo.png`);
+Tiv Taam — easy.co.il (`StaticLogo/9204164_1.jpg`); Shufersal — savey.co.il (`שופרסל-שירות-לקוחות.jpg`).
+Yochananof, Osher Ad: the site's own icon / og:image. Hatzi Hinam, Keshet Teamim: the logo on Hebrew Wikipedia (the shops'
 own icons are 16 px / behind Cloudflare). Victory: Google's favicon service for victory.co.il
 (victoryonline.co.il is behind Cloudflare).
