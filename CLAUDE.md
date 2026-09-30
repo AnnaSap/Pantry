@@ -32,7 +32,7 @@ lib/names.js        normalizeName, tokenize, nameTier — shared by inventory an
 lib/inventory/      catalog.js (LEVELS, CATEGORIES, cleanName), quantities.js (counts, buy, thresholds),
                     items.js (readState, add / re-file / weigh / drop), seed.js (the default list),
                     lists.js (orderList), consume.js (after cooking),
-                    weights.js (unit weights, units → kg), digest.js (list email body + query)
+                    weights.js (unit weights, units → kg), packs.js (pack sizes, units → packs), digest.js (list email body + query)
 lib/ordering/       run.js (the runner, dependency-injected), report.js (the email), pick.js + match.js
                     (auto-pick), otp.js (SMS relay), browser.js (the browser runner, CLI only, playwright-core)
 lib/providers/      one file per supermarket chain + index.js registry + http.js helper;
@@ -61,7 +61,8 @@ docs/plans/         implementation plans, committed (see Conventions)
   Editor. `npm run migrate` applies what's missing.
 - **Items are products**, never categories ("תבלינים" is not an item; "מלח" is). Names are unique
   ignoring case and spacing. The pantry counts **units**; weight is a per-item `unit_weight_g`
-  used only when a pinned product is sold by weight.
+  used only when a pinned product is sold by weight. `pack_size` (lib/inventory/packs.js) is how many
+  units one product holds — only eggs (12) and toilet paper (30); a run orders `ceil(units ÷ pack_size)`.
 - **Quantities** (`lib/inventory/quantities.js`): "missing" is derived (`qty < min_qty`), never stored — no
   hand marks. The cart asks for `baseline_qty − qty`. Buying adds what came home (`purchase`,
   `purchaseMany`; a default row in a bulk buy applies only while the item is still on the list,
@@ -78,6 +79,9 @@ docs/plans/         implementation plans, committed (see Conventions)
 - Domain rules and their SQL live in `lib/` (functions take `sql` first); `api/` handlers do auth,
   parsing and status codes, plus the odd HTTP-bound query (the digest's once-a-day claim, the pin
   screen). Provider HTTP calls only in `lib/providers/`.
+- **Never print a value from `.env.local`** (or any env file) — no `cat`, `grep` or `sed` that shows
+  its lines, not even in a tool call. To check a variable, print only its name and whether it is set
+  (e.g. `grep -o '^PROVIDER_[A-Z_]*=' .env.local`, or `node -e 'console.log(!!process.env.X)'`).
 - Secrets only in env vars. Never log request bodies or credentials; provider errors are
   truncated to 500 chars before they are stored.
 
