@@ -30,3 +30,5 @@ No server change; `index.html` only.
   `order_runs.ordered_at` / `ordered_by`; `markOrdered(runId, {ordered, by})` in lib/ordering/run.js
   (only a `done` run), `POST /api/order {action:'ordered', id, ordered}` (false takes the mark back,
   offered as "ביטול הסימון"). The runner's own `status` values are unchanged.
+- A chain's cart lines are a grid: item (+ product) · quantity · unit price (per kg under it) · line
+  total, under a header row. "→ לכל ההזמנות" moved to the top of the run view.

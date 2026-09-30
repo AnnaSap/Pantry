@@ -172,6 +172,12 @@
   .prov .cat.head{cursor:pointer;user-select:none}
   .prov .cat.head .sign{display:inline-block;width:1.1em;text-align:center;font-size:1.2rem;color:var(--muted)}
   .logo{height:36px;max-width:96px;padding:3px 5px;border-radius:8px;background:#fff;object-fit:contain;flex:none}
+  .lines li.row,.lines .colhead{display:grid;grid-template-columns:minmax(0,1fr) 54px 66px 66px;column-gap:6px;align-items:baseline}
+  .lines li.row{cursor:default}
+  .lines .colhead{padding:12px 2px 4px;border-bottom:1px solid var(--line);font-size:.74rem;color:var(--muted)}
+  .lines .num{text-align:left;white-space:nowrap;font-size:.85rem;color:var(--muted)}
+  .lines .num.sum{color:var(--paper);font-weight:600}
+  .lines .num small{display:block;font-size:.7rem}
   .cmp{width:100%;border-collapse:collapse;margin-top:8px;font-size:.9rem}
   .cmp td{padding:5px 2px;border-bottom:1px solid var(--line)}
   .cmp td:last-child{text-align:left;white-space:nowrap}
@@ -1052,8 +1058,8 @@ function orders() {
 }
 
 function runView() {
-  const back = `<button class="ghost" onclick="backToOrders()">→ לכל ההזמנות</button>`;
-  if (!R) return `<div class="zone"><div class="empty">טוען…</div>${back}</div>`;
+  const back = `<button class="ghost" style="margin:0 0 16px" onclick="backToOrders()">→ לכל ההזמנות</button>`;
+  if (!R) return `<div class="zone">${back}<div class="empty">טוען…</div></div>`;
   const { run, providers, items } = R;
   const best = providers.length > 1 ? run.best_provider : null;
   // Cheapest priced chain first; while the run is going, the ones not priced yet follow.
@@ -1062,6 +1068,7 @@ function runView() {
   // Every chain starts collapsed; its header opens it.
   const isOpen = p => Boolean(provOpen[p.provider]);
   return `<div class="zone">
+    ${back}
     <div class="zone-head">
       <div class="zone-name">הזמנה מ${esc(runDate(run.started_at))}</div>
       <div class="zone-meta">${runStatus(run)}</div>
@@ -1076,7 +1083,6 @@ function runView() {
     ${run.status === 'stale' || run.waiting ? `<button class="bigbtn" onclick="continueRun('${run.id}')">המשך ההזמנה</button>` : ''}
     ${run.status === 'running' && !run.waiting ? `<button class="ghost" onclick="cancelRun('${run.id}')">ביטול ההזמנה</button>` : ''}
     ${orderNote ? `<div class="mailnote bad" role="status">${esc(orderNote.text)}</div>` : ''}
-    ${back}
   </div>`;
 }
 
@@ -1104,11 +1110,16 @@ function providerBlock(p, items, best, open) {
         ${p.min_order ? `<tr><td>מינימום להזמנה</td><td>${money(p.min_order)}</td></tr>` : ''}
       </table>
       ${gaps.length ? `<div class="notice">${gaps.map(i => `✗ ${esc(i.item_name)} — ${ITEM_STATUS[i.status] || i.status}`).join('<br>')}</div>` : ''}
-      <ul>${matched.map(i => `
-        <li class="row" style="cursor:default">
+      ${matched.length ? `<div class="lines">
+        <div class="colhead"><span>פריט</span><span class="num">כמות</span><span class="num">מחיר</span><span class="num">סה"כ</span></div>
+        <ul>${matched.map(i => `
+        <li class="row">
           <div class="name">${esc(i.item_name)}<div class="levels">${esc(i.product_name || '')}${i.note ? ' · ' + esc(i.note) : ''}</div></div>
-          <div class="min">${esc(qty(i))}${i.unit_price != null ? ' · ' + money(i.unit_price) + perKg(i) : ''}<br>${money(i.line_total)}</div>
+          <div class="num">${esc(qty(i))}</div>
+          <div class="num">${i.unit_price != null ? money(i.unit_price) + (perKg(i) ? `<small>${perKg(i)}</small>` : '') : '—'}</div>
+          <div class="num sum">${money(i.line_total)}</div>
         </li>`).join('')}</ul>
+      </div>` : ''}
       ${p.cart_url ? `<a class="bigbtn link" href="${esc(p.cart_url)}" target="_blank" rel="noopener">${how === 'store' ? 'לסניפים של ' + esc(provName(p.provider)) : 'לעגלה ב' + esc(provName(p.provider)) + ' — לאישור ההזמנה'}</a>` : ''}`}
   </div>`;
 }
