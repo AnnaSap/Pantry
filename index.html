@@ -36,7 +36,12 @@
   .wrap{max-width:560px;margin:0 auto;padding:22px 18px 0}
 
   header{padding-bottom:18px;border-bottom:1px solid var(--line)}
+  .topline{display:flex;align-items:center;justify-content:space-between;gap:10px}
   .today{font-size:.82rem;color:var(--muted);letter-spacing:.02em}
+  .signout{
+    background:none;border:1px solid var(--line);border-radius:7px;padding:2px 9px;
+    color:var(--muted);font-family:inherit;font-size:.74rem;cursor:pointer;white-space:nowrap;
+  }
   .status{font-size:1.5rem;font-weight:700;line-height:1.25;margin-top:6px}
   .status.warn{color:var(--amber)}
   .sub{font-size:.88rem;color:var(--muted);margin-top:4px}
@@ -149,6 +154,12 @@
   .stepper .lbl{font-size:.78rem;color:var(--muted)}
   .levels{font-size:.74rem;font-weight:400;color:var(--muted);margin-top:1px}
   .del{background:none;border:none;color:var(--muted);font-size:1.25rem;cursor:pointer;padding:0 4px;font-family:inherit}
+  .pencil{
+    width:29px;height:29px;flex:0 0 29px;border-radius:8px;background:none;
+    border:1px solid transparent;color:var(--muted);font-size:.95rem;cursor:pointer;line-height:1;
+  }
+  .pencil.on{border-color:var(--amber);color:var(--amber)}
+  .rowtools .notice{flex:1;margin-top:0}
 
   .bigbtn:disabled{opacity:.5;cursor:default}
   .bigbtn.link{display:block;text-align:center;text-decoration:none;margin-top:12px}
@@ -158,6 +169,8 @@
   .prov .cat.head{align-items:center;margin-top:28px;padding-bottom:8px;font-size:1.05rem;font-weight:700;letter-spacing:0}
   .prov .cat.head .who{display:flex;align-items:center;gap:10px;min-width:0}
   .prov .cat.head .count{font-size:.8rem}
+  .prov .cat.head{cursor:pointer;user-select:none}
+  .prov .cat.head .sign{display:inline-block;width:1.1em;text-align:center;font-size:1.2rem;color:var(--muted)}
   .logo{height:36px;max-width:96px;padding:3px 5px;border-radius:8px;background:#fff;object-fit:contain;flex:none}
   .cmp{width:100%;border-collapse:collapse;margin-top:8px;font-size:.9rem}
   .cmp td{padding:5px 2px;border-bottom:1px solid var(--line)}
@@ -239,7 +252,7 @@ let draft = '', addCat = {}, addMsg = '', focusAdd = false;
 // The search box over both check lists; Enter on it takes amounts off ("2 עגבניות, בצל").
 let findQ = '', consumeNote = null, consuming = false, focusFind = false;
 let mailing = false, mailNote = null; // mailNote: { ok, text }
-let tab = 'daily', editing = false, ready = false, syncing = false, err = '';
+let tab = 'daily', ready = false, syncing = false, err = '';
 let session = null;
 let gateMode = 'signin'; // signin | forgot | resetSent
 let authBusy = false, loginEmail = '';
@@ -260,6 +273,7 @@ let pinEdit = null;    // the one open product search: { provider, itemId, q, re
 let suggesting = '', suggestNote = null;
 let probing = false, probe = null;
 let orderBusy = false, orderNote = null, pollTimer = null, continued = '';
+let provOpen = {};     // the open run's chains the household expanded (true) or collapsed (false)
 // The report email links straight to a run.
 const orderLink = /^#orders\/([a-z0-9]+)/i.exec(window.location.hash);
 if (orderLink) { tab = 'orders'; ordersView = { mode: 'run', id: orderLink[1] }; }
@@ -350,6 +364,8 @@ const missingAll = () => S.items.filter(isMissing);
 let buyEdit = null;   // { id, amount } — the one open "כמה קנית?" field on the shopping list
 let bulk = null;      // { id: { amount, edited } } — the "bought everything" form
 let editMsg = '';     // why an edit was refused
+let editId = null;    // the one row open for editing (pencil)
+let adding = false;   // the "new item" form at the bottom of a check list
 const unitText  = i => (i.unit ? ' ' + esc(i.unit) : '');
 const levelText = i => 'סף ' + i.min + ' · בייסליין ' + i.baseline + unitText(i);
 // How many bring the item back up to its baseline (one, if it was marked by hand).
@@ -508,7 +524,7 @@ async function mailList() {
   mailing = false; render();
 }
 function goTab(k) {
-  tab = k; editing = false; draft = ''; addMsg = ''; mailNote = null; buyEdit = null; bulk = null; editMsg = ''; findQ = ''; consumeNote = null;
+  tab = k; editId = null; adding = false; draft = ''; addMsg = ''; mailNote = null; buyEdit = null; bulk = null; editMsg = ''; findQ = ''; consumeNote = null;
   if (k !== 'orders') stopPolling();
   else if (ordersView.mode === 'run') loadRun();
   else loadOrders();
@@ -519,7 +535,7 @@ function setSort(mode) {
   try { localStorage.setItem(SORT_KEY, JSON.stringify(sortBy)); } catch (e) {}
   render();
 }
-// Edit mode: threshold and baseline are set on their own and never touch the
+// A row's edit: threshold and baseline are set on their own and never touch the
 // count. An edit that would put the baseline under the threshold is refused
 // here and on the server, with the message saying which one to move first.
 function setLevel(id, field, d) {
@@ -583,7 +599,7 @@ async function loadOrders() {
   render();
 }
 async function openRun(id) {
-  stopPolling(); ordersView = { mode: 'run', id }; R = null; orderNote = null; render();
+  stopPolling(); ordersView = { mode: 'run', id }; R = null; orderNote = null; provOpen = {}; render();
   await loadRun();
 }
 // Polls while the run is going; a run left "waiting" by the server's time
@@ -761,7 +777,7 @@ function setGate(mode) {
 }
 async function signOut() {
   await sb.auth.signOut();
-  session = null; editing = false; err = ''; gateMode = 'signin'; recovering = false;
+  session = null; editId = null; adding = false; err = ''; gateMode = 'signin'; recovering = false;
   S = EMPTY();
   render();
 }
@@ -832,7 +848,10 @@ function header() {
     sub  = tue ? 'היום גם הבדיקה השבועית — הקנייה מחר' : 'הבדיקה השבועית בשלישי';
   }
   return `<header>
-    <div class="today">${date}</div>
+    <div class="topline">
+      <div class="today">${date}</div>
+      <button class="signout" onclick="signOut()">יציאה מהחשבון</button>
+    </div>
     <div class="status ${n && tab !== 'orders' ? 'warn' : ''}">${line}</div>
     <div class="sub">${sub}</div>
     ${err ? `<div class="banner">${err}</div>` : ''}
@@ -884,11 +903,13 @@ function stepper(label, value, call, what, low, noLess, noMore) {
 }
 
 function rows(list) {
-  if (!list.length) return `<div class="cat-empty">אין כאן פריטים עדיין${editing ? '' : ' — אפשר להוסיף בעריכה'}</div>`;
-  return '<ul>' + list.map(i => editing ? `
+  if (!list.length) return '<div class="cat-empty">אין כאן פריטים עדיין — אפשר להוסיף בכפתור למטה</div>';
+  return '<ul>' + list.map(i => editId === i.id ? `
     <li class="row edit">
       <div class="name">${esc(i.name)}</div>
       <button class="del" onclick="drop('${i.id}')" aria-label="מחיקה">×</button>
+      <button class="pencil on" onclick="editRow('${i.id}')" aria-label="סיום עריכה" aria-pressed="true">✎</button>
+      ${editMsg ? `<div class="rowtools"><div class="notice" role="alert">${esc(editMsg)}</div></div>` : ''}
       <div class="rowtools">
         <select onchange="setCategory('${i.id}',this.value)" aria-label="קטגוריה">${catOptions(i.category, S.categories)}</select>
       </div>
@@ -904,6 +925,7 @@ function rows(list) {
     <li class="row static ${isMissing(i) ? 'missing' : ''}">
       <div class="dot"><span></span></div>
       <div class="name">${esc(i.name)}<div class="levels">${levelText(i)}</div></div>
+      <button class="pencil" onclick="editRow('${i.id}')" aria-label="עריכת ${esc(i.name)}">✎</button>
       ${stepper('', i.qty, `stock('${i.id}',`, 'כמות', isMissing(i))}
     </li>`).join('') + '</ul>';
 }
@@ -920,21 +942,22 @@ function zone(level) {
       <div class="zone-meta">${when}</div>
     </div>
     <div class="zone-meta">${ago(S.checks[level])} · ${n} חוסרים מתוך ${list.length}</div>
-    ${editing ? '' : searchBox()}
-    ${editMsg ? `<div class="notice" role="alert">${esc(editMsg)}</div>` : ''}
-    ${findQ && !editing ? '' : sortPicker(['manual', 'alpha', 'missing']) + grouped(list, cats).map(g => {
+    ${searchBox()}
+    ${findQ ? '' : sortPicker(['manual', 'alpha', 'missing']) + grouped(list, cats).map(g => {
       const m = g.items.filter(isMissing).length;
       return `<div class="cat"><span>${esc(g.name)}</span>
         <span class="count ${m ? 'warn' : ''}">${m ? m + ' מתוך ' + g.items.length + ' חסרים' : g.items.length}</span></div>
         ${rows(g.items)}`;
     }).join('')}
-    ${findQ && !editing ? '' : editing ? `${addMsg ? `<div class="notice" id="addMsg" role="alert">${esc(addMsg)}</div>` : ''}
+    ${findQ ? '' : !adding ? addToggle() : `${addMsg ? `<div class="notice" id="addMsg" role="alert">${esc(addMsg)}</div>` : ''}
     <div class="editbar add">
       <input id="newName" placeholder="פריט חדש" value="${esc(draft)}" maxlength="60"
              oninput="typing(this.value)" onkeydown="if(event.key==='Enter')addItem()">
       <select id="newCat" onchange="addCat['${level}']=this.value" aria-label="קטגוריה">${catOptions(addCat[level], cats)}</select>
       <button onclick="addItem()">הוספה</button>
-    </div>` : ''}
+    </div>
+    ${addToggle()}
+    <button class="ghost" onclick="resetAll()">איפוס לבייסליין המקורי</button>`}
   </div>`;
 }
 
@@ -1023,6 +1046,11 @@ function runView() {
   if (!R) return `<div class="zone"><div class="empty">טוען…</div>${back}</div>`;
   const { run, providers, items } = R;
   const best = providers.length > 1 ? run.best_provider : null;
+  // Cheapest priced chain first; while the run is going, the ones not priced yet follow.
+  const shown = providers.slice().sort((a, b) =>
+    (a.status === 'done' ? 0 : 1) - (b.status === 'done' ? 0 : 1) || (a.status === 'done' ? a.total - b.total : 0));
+  // Only the first (cheapest) is open until the household opens or closes one.
+  const isOpen = p => p.provider in provOpen ? provOpen[p.provider] : p === shown[0];
   return `<div class="zone">
     <div class="zone-head">
       <div class="zone-name">הזמנה מ${esc(runDate(run.started_at))}</div>
@@ -1031,7 +1059,7 @@ function runView() {
     <div class="zone-meta">${run.item_count} פריטים${run.started_by ? ' · ' + esc(run.started_by) : ''}</div>
     ${run.error ? `<div class="notice">${esc(run.error)}</div>` : ''}
     ${run.status === 'running' ? '<div class="syncing">מתעדכן כל כמה שניות…</div>' : ''}
-    ${providers.map(p => providerBlock(p, items.filter(i => i.provider === p.provider), p.provider === best)).join('')}
+    ${shown.map(p => providerBlock(p, items.filter(i => i.provider === p.provider), p.provider === best, isOpen(p))).join('')}
     ${run.status === 'stale' || run.waiting ? `<button class="bigbtn" onclick="continueRun('${run.id}')">המשך ההזמנה</button>` : ''}
     ${run.status === 'running' && !run.waiting ? `<button class="ghost" onclick="cancelRun('${run.id}')">ביטול ההזמנה</button>` : ''}
     ${orderNote ? `<div class="mailnote bad" role="status">${esc(orderNote.text)}</div>` : ''}
@@ -1039,18 +1067,21 @@ function runView() {
   </div>`;
 }
 
-function providerBlock(p, items, best) {
+function toggleProv(id, open) { provOpen[id] = !open; render(); }
+
+function providerBlock(p, items, best, open) {
   const matched = items.filter(i => i.status === 'matched'), gaps = items.filter(i => i.status !== 'matched');
   const qty = i => i.sold_by === 'weight' ? i.qty + ' ק"ג' : (i.qty == null ? i.wanted_qty : i.qty) + ' יח׳';
   const perKg = i => i.sold_by === 'weight' ? '/ק"ג' : '';
   const how = provHow(p.provider);
   return `<div class="prov ${best ? 'best' : ''}">
-    <div class="cat head">
-      <span class="who"><img class="logo" src="/logos/${esc(p.provider)}.png" alt="" onerror="this.remove()"><span>${esc(provName(p.provider))}${p.branch ? (how === 'pickup' ? ' · איסוף מ' : how === 'store' ? ' · בסניף ' : ' · ') + esc(p.branch) : ''}${best ? ' · הכי זול' : ''}</span></span>
-      <span class="count ${p.status === 'failed' ? 'warn' : ''}">${provStatus(p)}${p.status !== 'done' && p.step ? ' · ' + esc(p.step) : ''}</span>
+    <div class="cat head" role="button" tabindex="0" aria-expanded="${open}"
+         onclick="toggleProv('${esc(p.provider)}',${open})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleProv('${esc(p.provider)}',${open})}">
+      <span class="who"><span class="sign" aria-hidden="true">${open ? '−' : '+'}</span><img class="logo" src="/logos/${esc(p.provider)}.png" alt="" onerror="this.remove()"><span>${esc(provName(p.provider))}${p.branch ? (how === 'pickup' ? ' · איסוף מ' : how === 'store' ? ' · בסניף ' : ' · ') + esc(p.branch) : ''}${best ? ' · הכי זול' : ''}</span></span>
+      <span class="count ${p.status === 'failed' ? 'warn' : ''}">${p.status === 'done' ? money(p.total) : provStatus(p) + (p.step ? ' · ' + esc(p.step) : '')}</span>
     </div>
-    ${p.error ? `<div class="cart-note ${p.status === 'failed' || p.status === 'skipped' ? 'bad' : ''}">${esc(p.error)}</div>` : ''}
-    ${p.status !== 'done' ? '' : `
+    ${!open ? '' : p.error ? `<div class="cart-note ${p.status === 'failed' || p.status === 'skipped' ? 'bad' : ''}">${esc(p.error)}</div>` : ''}
+    ${!open || p.status !== 'done' ? '' : `
       <table class="cmp">
         <tr><td>בעגלה</td><td>${p.matched_count} מתוך ${items.length}</td></tr>
         <tr><td>סכום</td><td>${money(p.subtotal)}</td></tr>
@@ -1124,8 +1155,14 @@ function pinEditor() {
   </div>`;
 }
 
-function toggleEditing() {
-  editing = !editing; draft = ''; addMsg = ''; mailNote = null; editMsg = '';
+// The pencil opens one row for editing in place; pressing it again closes it.
+function editRow(id) {
+  editId = editId === id ? null : id; editMsg = '';
+  render();
+}
+const addToggle = () => `<button class="ghost" onclick="toggleAdding()">${adding ? 'סגירת ההוספה' : '+ הוספת פריט'}</button>`;
+function toggleAdding() {
+  adding = !adding; draft = ''; addMsg = ''; focusAdd = adding;
   render();
 }
 
@@ -1139,16 +1176,12 @@ function render() {
     app.innerHTML = gate(); nav.innerHTML = ''; return;
   }
 
-  const mailBtn = editing || (tab === 'cart' && !missingAll().length) ? '' : `
+  const mailBtn = tab === 'cart' && !missingAll().length ? '' : `
       <button class="ghost" onclick="mailList()" ${mailing ? 'disabled' : ''}>${mailing ? 'שולח…' : 'שליחת הרשימה למייל'}</button>
       ${mailNote ? `<div class="mailnote ${mailNote.ok ? '' : 'bad'}" role="status">${mailNote.text}</div>` : ''}`;
 
   const view = tab === 'orders' ? orders() : tab === 'cart' ? cart() : zone(tab);
-  app.innerHTML = header() + view + (tab === 'orders' ? '' : mailBtn) +
-    (tab === 'cart' || tab === 'orders' ? '' : `
-      <button class="ghost" onclick="toggleEditing()">${editing ? 'סיום עריכה' : 'עריכת הרשימה, הספים והבייסליין'}</button>
-      ${editing ? `<button class="ghost" onclick="resetAll()">איפוס לבייסליין המקורי</button>
-                   <button class="ghost" onclick="signOut()">יציאה מהחשבון</button>` : ''}`);
+  app.innerHTML = header() + view + (tab === 'orders' ? '' : mailBtn);
 
   const n = missingAll().length;
   const running = O && O.running;

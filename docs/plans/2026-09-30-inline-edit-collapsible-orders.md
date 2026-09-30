@@ -1,0 +1,21 @@
+# Inline item editing, sign-out at the top, collapsible chains in a run
+
+**Goal:** three UI changes asked for by the household on 2026-09-30.
+
+## Design
+
+- **Sign-out.** A small outlined "יציאה מהחשבון" button sits on the header's first line, opposite
+  the date, on every tab (it used to be reachable only inside edit mode).
+- **Inline editing.** The global edit mode (`editing`, "עריכת הרשימה, הספים והבייסליין") is gone.
+  Each row of the daily / weekly lists has a pencil (✎); pressing it opens that row in place
+  (`editId`, one row at a time) with the category, threshold/baseline steppers, unit weight and
+  delete — the same controls edit mode had. The pencil again closes it. A refused edit's message
+  shows inside the open row. The search box and the quantity steppers stay usable meanwhile.
+- **Adding.** "+ הוספת פריט" at the bottom of the list (`adding`) opens the add form there, with
+  "סגירת ההוספה" and the reset-to-seed button under it (reset used to live in edit mode).
+- **Run view.** Chains are listed cheapest first (priced ones by total, then the rest). Each chain
+  header toggles its block (`+` / `−`, also Enter/Space); a collapsed header shows the total, or the
+  status while not priced. On opening a run only the first (cheapest) chain is expanded;
+  the household's toggles (`provOpen`) hold until another run is opened.
+
+No server change; `index.html` only.

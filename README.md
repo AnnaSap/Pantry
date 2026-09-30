@@ -34,7 +34,7 @@ vercel.json       the weekly cron schedule and the ordering function's time limi
 
 Categories are defined once, in `lib/inventory/catalog.js`; the browser receives them with
 the state. To rename, reorder or add one, edit that array and redeploy. Each
-category belongs to one list, so changing an item's category in edit mode is
+category belongs to one list, so changing an item's category with the row's pencil (✎) is
 also how you move it between the fridge and cupboard lists.
 
 ### Baseline, threshold and what's on the shelf
@@ -43,8 +43,8 @@ Every item carries three numbers:
 
 | | | |
 | --- | --- | --- |
-| **בייסליין** (baseline) | how much the house normally holds | set in edit mode |
-| **סף** (threshold) | the level it shouldn't drop under | set in edit mode |
+| **בייסליין** (baseline) | how much the house normally holds | set with the row's ✎ |
+| **סף** (threshold) | the level it shouldn't drop under | set with the row's ✎ |
 | quantity on hand | what's there right now | the − / + next to each item |
 
 During a check you count with the − / + buttons. The shopping list is not a
@@ -69,7 +69,7 @@ one go — a name without a number means one — and shows what came off, with
 a "ביטול" that puts it back. Names are matched forgivingly: the exact item,
 else the one starting with what you typed, else the one containing it.
 
-Threshold and baseline are edited separately, in edit mode, and never touch
+Threshold and baseline are edited separately, by opening the row with its pencil (✎), and never touch
 the quantity; they're there to be recalibrated as you learn the household's
 pace. The baseline can't go under the threshold: an edit that would do that
 is refused with a message saying which one to move first.
@@ -370,7 +370,7 @@ order on the supermarket's site. Nothing is ordered by the app itself.
   automatic choice.
   Products sold by weight need to know how much one pantry unit weighs — the
   app asks when you pin one, prefilled from a table of average weights
-  (`lib/inventory/weights.js`) or the chain's own figure; edit mode has it too. The
+  (`lib/inventory/weights.js`) or the chain's own figure; the row's ✎ editor has it too. The
   pantry keeps counting units; the cart shows kilograms.
 
 - *What goes in.* A run is triggered by the shopping list (items under their
