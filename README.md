@@ -476,4 +476,4 @@ the full fresh state. Two people marking two different items at the same time
 both land. Two people toggling the *same* item within the same second is the only
 racy case, and the loser sees the correct value on the next refresh.
 
-The client refreshes on load and whenever the tab becomes visible again.
+The client refreshes on load and whenever the tab becomes visible again
